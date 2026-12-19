@@ -1,0 +1,76 @@
+# Snapshot Studio 0.2
+
+Repeatable authenticated screenshots of web applications. Local only, TypeScript + Playwright, JSON workflows/manifests, no database or AI API. This release is the engine, terminal CLI, and browser-assisted recorder; the future graphical workflow editor is not included.
+
+## Setup (Mac, Linux, Windows)
+
+Node.js 22.18+ (24 recommended).
+
+```sh
+npm install
+npx playwright install chromium
+npm run snapshot -- init
+```
+
+Edit applications.json, set your actual app's baseUrl and startPath, and use a read-only staging/demo account. Multiple applications are supported in the applications array. The default login is manual: sign in locally in the visible browser, including SSO/MFA, then press Enter in the terminal. For credential mode see below.
+
+## Record a workflow
+```sh
+npm run snapshot -- record lure campaign-management
+```
+Navigate in Chromium. The terminal logs clicks. When you reach a screen, enter `capture campaign-overview` in the terminal. Continue navigating and mark further captures, including tabs and dialogs. `wait 1500` adds a delay to the replay; `done` saves the JSON, `discard` saves nothing. The recorder marks screenshots; the **run** creates them. To overwrite an existing definition explicitly use --replace.
+
+The recorder captures clicks (prefer data-testid attributes, IDs and links) but not typed values, keyboard navigation, address bar actions, drag-and-drop, cross-origin or iframe UI. Review the JSON: remove expectedText and use a selector/index for dynamic representative client or campaign selection; add explicit goto/wait steps where necessary. Some custom widgets may need manually authored selectors. The recorder's labels can include internal record names; review before sharing.
+
+## Replay
+```sh
+npm run snapshot -- validate campaign-management
+npm run snapshot -- run campaign-management
+npm run snapshot -- run campaign-management --only campaign-overview
+npm run snapshot -- run-all lure
+npm run snapshot -- list
+```
+Screenshots, manifest.json and a searchable index.html gallery appear in captures/<app-id>/<workflow-id>/<timestamp>/. Use the printed path to open the gallery locally. Every run creates a new folder. A failed navigation stops subsequent captures to avoid taking screenshots of the wrong screen; a failed capture does not stop later steps. Partial/failed runs use a nonzero exit code and have a manifest.
+
+Workflows can set viewport width/height/deviceScaleFactor. Use 1920×1080 with scale factor 2 for a 3840×2160 viewport capture (fullPage may be taller). Screenshot names automatically include an ordinal. To capture only the viewport rather than entire scrollable page specify fullPage:false. Use application maskSelectors or per-capture masks for sensitive UI regions.
+
+## Automatic authentication (optional)
+
+Set the app login object in applications.json:
+```json
+{
+  "mode": "credentials",
+  "url": "/login",
+  "usernameEnv": "LURE_USERNAME",
+  "passwordEnv": "LURE_PASSWORD",
+  "usernameSelector": "input[type=email]",
+  "passwordSelector": "input[type=password]",
+  "submitSelector": "button[type=submit]",
+  "readySelector": "nav"
+}
+```
+Copy .env.example to .env, set your credentials there and never commit it. Then you can add --headless to run commands. For MFA or SSO use manual mode. No persistent browser session is stored; run-all may require login for each workflow. For public pages use mode none.
+
+## Optional discovery
+
+Add a step such as:
+```json
+{"action":"discover","name":"campaign-sections","selector":"nav a[href], main a[href]","maxDepth":2,"maxPages":15,"sampleRecords":true}
+```
+This explores actual visible internal links in a separate tab, starting from the current screen, and captures each reachable URL. Numeric, UUID and 24-character hex record IDs are sampled per route structure by default. Set sampleRecords:false to follow distinct records. Customize selector to keep discovery inside the desired area. Use explicit recorded click/capture steps for same-URL tabs and custom components. This does not guarantee exhaustive coverage. examples/campaign-management.json demonstrates the expected structure using placeholder selectors.
+
+## Claude Code skill
+From the Snapshot Studio project root:
+```sh
+mkdir -p .claude/skills
+cp -R skills/snapshot .claude/skills/snapshot
+```
+Open Claude Code in the project, then explicitly invoke /snapshot list, /snapshot run WORKFLOW or /snapshot record APP WORKFLOW. The skill calls the same CLI; no MCP or API key is required. For manual login and recording, Claude should give the user the interactive command rather than attempting to handle their credentials. To distribute later, bundle skill and CLI in a plugin; this source package is not published or registered in a marketplace.
+
+## Safety and limitations
+Use a read-only account on staging/demo data. After login browser routes block mutation HTTP methods and new WebSockets, constrain navigation to the application scope, and exclude destructive labels/URLs and forms. This is **best effort, not a security boundary**: GET endpoints, pre-existing connections, navigation redirects, and local UI interactions may still change state. The recorder blocks common destructive clicks, but normal manual actions can affect the application. Never use production admin credentials. A read-only POST allowlist is supported only for audited same-origin exact paths (not mixed GraphQL endpoints). Dynamic builder screens relying on blocked endpoints may not fully render.
+
+The capture engine does not guarantee every screen or every custom control is reachable. It is intended for explicit repeatable workflows. Images/manifests may include private content; credentials and captures are ignored by Git. No external AI service is called, but the browser still makes the app's normal network requests.
+
+## Tests
+`npm test` checks workflow validation, route sampling, safety filters and gallery output without Chromium. `npm run test:browser` launches a local fixture with nested routes and verifies replay and screenshots. Set SNAPSHOT_CHROMIUM to a local Chromium binary when necessary. This package uses native Node TypeScript stripping; no build step is necessary.
