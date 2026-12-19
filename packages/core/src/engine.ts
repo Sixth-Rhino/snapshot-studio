@@ -1,0 +1,69 @@
+import { mkdir, writeFile } from 'node:fs/promises';
+import { resolve, join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { DEFAULT_VIEWPORT, slug, writeJson, validateWorkflow, type Application,type Workflow } from './model.ts';
+import { openApp, clicked, assertPage, settle, safeURL,normalizeRoute } from './browser.ts';
+import type { Page, BrowserContext } from 'playwright';
+
+const esc=(s:unknown)=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
+export async function gallery(dir:string,m:any){
+ const cards=m.captures.map((c:any)=>'<article data-label="'+esc((c.name+' '+c.url).toLowerCase())+'"><a href="'+esc(c.file)+'"><img loading="lazy" src="'+esc(c.file)+'" alt="'+esc(c.name)+'"></a><div><h2>'+esc(c.name)+'</h2><p>'+esc(c.url)+'</p></div></article>').join('');
+ const failures=m.steps.filter((s:any)=>s.status==='failed').map((s:any)=>'<li>'+esc(s.index+' · '+s.action+' · '+s.error)+'</li>').join('');
+ await writeFile(join(dir,'index.html'),`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(m.workflowName)} — Snapshot Studio</title><style>
+ *{box-sizing:border-box}body{margin:0;background:#f4f6fa;color:#172236;font:15px system-ui,sans-serif}header{background:#fff;border-bottom:1px solid #dce2ea;padding:22px max(24px,calc((100vw - 1440px)/2));position:sticky;top:0;z-index:1}h1{font-size:23px;margin:0}p{margin:6px 0;color:#57667e;overflow-wrap:anywhere}input{font:inherit;padding:9px 12px;border:1px solid #c5cedb;border-radius:6px;width:min(100%,440px);margin-top:12px}a{color:#215ec1}main{max-width:1440px;margin:auto;padding:24px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:20px}article{background:#fff;border:1px solid #dce2ea;border-radius:10px;overflow:hidden}article[hidden]{display:none}article>a{display:block;height:220px;background:#e9edf4;overflow:hidden}img{width:100%;height:100%;object-fit:contain;object-position:top}article div{padding:14px}h2{font-size:16px;margin:0}details{margin-top:24px}</style><header><h1>${esc(m.workflowName)}</h1><p>${m.captures.length} screenshots · ${esc(m.status)} · ${esc(m.startedAt)}</p><input placeholder="Filter captures…" aria-label="Filter captures" type="search" id="q"> <a href="manifest.json">Manifest</a></header><main><div class="grid">${cards}</div><details><summary>Failed steps</summary><ul>${failures}</ul></details></main><script>document.getElementById('q').oninput=e=>{for(const el of document.querySelectorAll('article'))el.hidden=!el.dataset.label.includes(e.target.value.toLowerCase())}</script></html>`);
+}
+export async function runWorkflow(root:string,app:Application,workflow:Workflow,options:{headless?:boolean;only?:string}={}){
+ validateWorkflow(workflow);
+ if(options.only&&!workflow.steps.some(s=>s.action==='capture'&&s.name===options.only))throw Error('Unknown capture '+options.only);
+ const viewport=workflow.viewport||DEFAULT_VIEWPORT;
+ const dir=resolve(root,'captures',app.id,workflow.id,new Date().toISOString().replace(/[:.]/g,'-')+'-'+randomUUID().slice(0,6));
+ await mkdir(dir,{recursive:true});
+ const m:any={version:1,applicationId:app.id,workflowId:workflow.id,workflowName:workflow.name,startedAt:new Date().toISOString(),status:'running',viewport,captures:[],steps:[],blockedRequests:0};
+ const persist=async()=>{await writeJson(join(dir,'manifest.json'),m);await gallery(dir,m)};
+ let session:Awaited<ReturnType<typeof openApp>>|undefined;
+ async function capture(page:Page,name:string,fullPage=true,extraMasks:string[]=[]){
+  await assertPage(page,app);
+  const number=String(m.captures.length+1).padStart(3,'0'),file=number+'-'+slug(name)+'.png';
+  await page.screenshot({path:join(dir,file),fullPage,animations:'disabled',mask:[...(app.maskSelectors||[]),...extraMasks].map(s=>page.locator(s)),timeout:app.timeoutMs??12000});
+  m.captures.push({name,file,url:page.url(),title:await page.title(),capturedAt:new Date().toISOString(),fullPage});
+  console.log('Captured',file);
+ }
+ async function discover(context:BrowserContext,original:Page,step:any){
+  const page=await context.newPage();page.on('dialog',d=>d.dismiss().catch(()=>{}));page.setDefaultTimeout(app.timeoutMs??12000);
+  try{
+   // Read links from the current rendered screen; open them in a separate tab.
+   const selector=step.selector||'nav a[href], aside a[href], main a[href], [role=navigation] a[href], [role=main] a[href]';
+   const links=async(p:Page)=>p.locator(selector).evaluateAll(els=>els.filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&!e.closest('[hidden],[aria-hidden=true]')}).map(e=>({href:(e as HTMLAnchorElement).href,label:(e as HTMLElement).innerText||e.getAttribute('aria-label')||'page'})));
+   const seen=new Set([normalizeRoute(original.url(),step.sampleRecords!==false)]),queue:any[]=[];
+   const add=async(p:Page,depth:number)=>{if(depth>(step.maxDepth??3))return;for(const l of await links(p)){const url=safeURL(app,l.href,p.url());if(!url)continue;const key=normalizeRoute(url,step.sampleRecords!==false);if(seen.has(key)||seen.size>=(step.maxPages??30)*4)continue;seen.add(key);queue.push({url,label:l.label,depth})}};
+   await add(original,1);
+   let count=0;
+   while(queue.length&&count<(step.maxPages??30)){
+    const next=queue.shift();
+    try{await page.goto(next.url);await settle(page,app);await capture(page,step.name+'-'+next.label);count++;await add(page,next.depth+1)}catch(e){m.steps.push({index:'discovery',action:'discover',status:'failed',error:String((e as Error).message).slice(0,400)})}
+   }
+  }finally{await page.close()}
+ }
+ try{
+  await persist();session=await openApp(app,viewport,!!options.headless);
+  const {page,context}=session;
+  for(const [i,step] of workflow.steps.entries()){
+   const entry:any={index:i+1,action:step.action,status:'ok'};
+   try{
+    if(step.action==='goto'){const url=safeURL(app,step.path,page.url());if(!url)throw Error('Excluded route');await page.goto(url);await settle(page,app);await assertPage(page,app)}
+    else if(step.action==='click')await clicked(page,step.target,app);
+    else if(step.action==='wait'){if(step.selector)await page.locator(step.selector).waitFor({state:step.state||'visible'});if(step.ms)await page.waitForTimeout(step.ms)}
+    else if(step.action==='capture'){if(!options.only||options.only===step.name)await capture(page,step.name,step.fullPage??true,step.masks);else entry.status='skipped'}
+    else if(step.action==='discover'){if(!options.only)await discover(context,page,step);else entry.status='skipped'}
+   }catch(e){entry.status='failed';entry.error=String((e as Error).message).slice(0,500);console.error('Step',i+1,entry.error)}
+   m.steps.push(entry);m.blockedRequests=session.blocked();await persist();
+   // A failed navigation invalidates following captures; stop rather than capture the wrong page.
+   if(entry.status==='failed'&&['click','goto','wait'].includes(step.action))break;
+   if(options.only&&step.action==='capture'&&step.name===options.only)break;
+  }
+  m.status=m.steps.some((s:any)=>s.status==='failed')?'partial':'complete';
+ }catch(e){m.status='failed';m.steps.push({index:0,action:'session',status:'failed',error:String((e as Error).message).slice(0,500)});console.error('Run failed:',(e as Error).message)}
+ finally{m.finishedAt=new Date().toISOString();if(session){m.blockedRequests=session.blocked();await session.browser.close()}await persist()}
+ console.log('Gallery:',join(dir,'index.html'),'—',m.status);
+ return {dir,manifest:m};
+}

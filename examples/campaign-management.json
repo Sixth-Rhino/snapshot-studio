@@ -1,0 +1,17 @@
+{
+  "id": "campaign-management",
+  "name": "Campaign Management",
+  "applicationId": "lure",
+  "viewport": { "width": 1920, "height": 1080, "deviceScaleFactor": 2 },
+  "steps": [
+    { "action": "click", "target": { "css": "[data-testid=nav-clients]" } },
+    { "action": "capture", "name": "client-list", "fullPage": false },
+    { "action": "click", "target": { "css": "[data-testid=client-row]", "index": 0 } },
+    { "action": "capture", "name": "client-overview" },
+    { "action": "click", "target": { "css": "[data-testid=nav-campaigns]" } },
+    { "action": "capture", "name": "campaign-list" },
+    { "action": "click", "target": { "css": "[data-testid=campaign-row]", "index": 0 } },
+    { "action": "capture", "name": "campaign-overview" },
+    { "action": "discover", "name": "campaign-sections", "selector": "nav a[href], main a[href]", "maxDepth": 2, "maxPages": 15, "sampleRecords": true }
+  ]
+}

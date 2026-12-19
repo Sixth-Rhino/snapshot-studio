@@ -1,0 +1,48 @@
+#!/usr/bin/env node
+import { resolve } from 'node:path';
+import { mkdir, readdir, access } from 'node:fs/promises';
+import { parseArgs } from 'node:util';
+import { getApp,getWorkflow,writeJson,validateApp,validateWorkflow,runWorkflow,recordWorkflow, type Application,type Workflow } from '../../core/src/index.ts';
+
+const help=`Snapshot Studio
+  npm run snapshot -- init
+  npm run snapshot -- list
+  npm run snapshot -- record <app-id> <workflow-id> [--replace]
+  npm run snapshot -- validate <workflow-id>
+  npm run snapshot -- run <workflow-id> [--headless] [--only <capture-name>]
+  npm run snapshot -- run-all <app-id> [--headless]
+Options: --root <directory> (default current directory), --help
+`;
+const {positionals,values}=parseArgs({args:process.argv.slice(2),allowPositionals:true,options:{root:{type:'string'},headless:{type:'boolean'},replace:{type:'boolean'},only:{type:'string'},help:{type:'boolean',short:'h'}}});
+const root=resolve(values.root||process.cwd());
+const [cmd,id,workflowId]=positionals;
+const exist=async(p:string)=>{try{await access(p);return true}catch(e){if((e as NodeJS.ErrnoException).code==='ENOENT')return false;throw e}};
+async function names(){const dir=resolve(root,'workflows');if(!await exist(dir))return [];return (await readdir(dir)).filter(n=>/^[a-z0-9][a-z0-9_-]*\.json$/.test(n)).map(n=>n.slice(0,-5)).sort()}
+async function main(){
+ if(!cmd||values.help||cmd==='help'){console.log(help);return}
+ if(cmd==='init'){
+  const app:Application={id:'lure',name:'Lure',baseUrl:'https://app.example.com/',startPath:'/',login:{mode:'manual',readySelector:''},scopePath:'/',settleMs:700,timeoutMs:12000,excludePaths:[],readOnlyPostPaths:[],maskSelectors:[]};
+  const w:Workflow={id:'dashboard',name:'Dashboard',applicationId:'lure',viewport:{width:1920,height:1080,deviceScaleFactor:2},steps:[{action:'capture',name:'dashboard',fullPage:false}]};
+  await mkdir(resolve(root,'workflows'),{recursive:true});
+  for(const [path,obj] of [[resolve(root,'applications.json'),{applications:[app]}],[resolve(root,'workflows/dashboard.json'),w]] as const){if(await exist(path))console.log('Already exists:',path);else{await writeJson(path,obj);console.log('Created:',path)}}
+  console.log('Edit applications.json before running.');return
+ }
+ if(cmd==='list'){for(const name of await names()){try{const w=await getWorkflow(root,name);console.log(name+' — '+w.applicationId+' — '+w.steps.length+' steps')}catch(e){console.error(name+': '+(e as Error).message);process.exitCode=1}}return}
+ if(cmd==='record'){if(!id||!workflowId)throw Error('Usage: record <app-id> <workflow-id>');const app=await getApp(root,id);if(new URL(app.baseUrl).hostname==='app.example.com')throw Error('Set your real URL in applications.json');await recordWorkflow(root,app,workflowId,!!values.replace);return}
+ if(cmd==='validate'){const w=await getWorkflow(root,id);await getApp(root,w.applicationId);console.log('Valid:',w.id);return}
+ if(cmd==='run'){
+  const w=await getWorkflow(root,id), app=await getApp(root,w.applicationId);
+  if(new URL(app.baseUrl).hostname==='app.example.com')throw Error('Set your real URL in applications.json');
+  const result=await runWorkflow(root,app,w,{headless:values.headless,only:values.only});
+  if(result.manifest.status!=='complete')process.exitCode=1;return
+ }
+ if(cmd==='run-all'){
+  if(!id)throw Error('Application ID required');const app=await getApp(root,id);
+  if(new URL(app.baseUrl).hostname==='app.example.com')throw Error('Set your real URL in applications.json');
+  let count=0;
+  for(const name of await names()){const w=await getWorkflow(root,name);if(w.applicationId!==id)continue;count++;const r=await runWorkflow(root,app,w,{headless:values.headless});if(r.manifest.status!=='complete')process.exitCode=1}
+  if(!count)throw Error('No workflows for '+id);return
+ }
+ throw Error('Unknown command: '+cmd);
+}
+main().catch(e=>{console.error('Snapshot:',(e as Error).message);process.exitCode=1});

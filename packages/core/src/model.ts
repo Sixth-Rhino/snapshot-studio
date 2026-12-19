@@ -1,0 +1,55 @@
+import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
+import { randomUUID } from 'node:crypto';
+
+export type Target = {css:string; index?:number; expectedText?:string};
+export type Step =
+  | {action:'goto'; path:string}
+  | {action:'click'; target:Target; label?:string}
+  | {action:'wait'; selector?:string; state?:'visible'|'hidden'|'attached'|'detached'; ms?:number}
+  | {action:'capture'; name:string; fullPage?:boolean; masks?:string[]}
+  | {action:'discover'; name:string; selector?:string; maxDepth?:number; maxPages?:number; sampleRecords?:boolean};
+export type Workflow = {id:string;name:string;applicationId:string;viewport?:{width:number;height:number;deviceScaleFactor?:number};steps:Step[]};
+export type Application = {
+  id:string; name:string; baseUrl:string; startPath?:string;
+  login:{mode:'manual'|'credentials'|'none'; url?:string; usernameEnv?:string; passwordEnv?:string; usernameSelector?:string; passwordSelector?:string; submitSelector?:string; readySelector?:string};
+  scopePath?:string; excludePaths?:string[]; readOnlyPostPaths?:string[]; settleMs?:number; timeoutMs?:number; maskSelectors?:string[];
+};
+export type Config = {applications:Application[]};
+export const DEFAULT_VIEWPORT={width:1920,height:1080,deviceScaleFactor:1};
+export const slug = (s:string) => s.toLowerCase().trim().replace(/[^a-z0-9_-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,100) || 'capture';
+export const validId = (s:unknown):s is string => typeof s==='string' && /^[a-z0-9][a-z0-9_-]{0,79}$/.test(s);
+export function assertId(s:unknown) {if(!validId(s))throw Error('IDs must be lowercase letters, numbers, underscores or hyphens.');}
+export async function json<T>(path:string):Promise<T>{return JSON.parse(await readFile(path,'utf8'))}
+export async function writeJson(path:string,value:unknown){await mkdir(dirname(path),{recursive:true});const tmp=path+'.'+randomUUID()+'.tmp';await writeFile(tmp,JSON.stringify(value,null,2)+'\n');await rename(tmp,path)}
+const str=(value:unknown,label:string)=>{if(typeof value!=='string'||!value.trim())throw Error(label+' must be a nonempty string')};
+const integer=(value:unknown,min:number,max:number,label:string)=>{if(!Number.isInteger(value)||Number(value)<min||Number(value)>max)throw Error(label+' must be an integer from '+min+' to '+max)};
+export function validateApp(a:Application){
+  assertId(a.id);str(a.name,'Application name');const u=new URL(a.baseUrl);
+  if(!['http:','https:'].includes(u.protocol)||u.username||u.password)throw Error('baseUrl must be HTTP(S) without credentials');
+  if(!['manual','credentials','none'].includes(a.login?.mode))throw Error('Invalid login mode');
+  if(a.login.mode==='credentials')for(const key of ['usernameEnv','passwordEnv','usernameSelector','passwordSelector','submitSelector'] as const)str(a.login[key],key);
+  if(a.scopePath!==undefined&&(!a.scopePath.startsWith('/')||a.scopePath.startsWith('//')))throw Error('Invalid scopePath');
+  return a;
+}
+export function validateWorkflow(w:Workflow){
+  assertId(w.id);assertId(w.applicationId);str(w.name,'Workflow name');
+  if(w.viewport){integer(w.viewport.width,320,7680,'Viewport width');integer(w.viewport.height,240,4320,'Viewport height');if(w.viewport.deviceScaleFactor!==undefined&&(!Number.isFinite(w.viewport.deviceScaleFactor)||w.viewport.deviceScaleFactor<1||w.viewport.deviceScaleFactor>3))throw Error('deviceScaleFactor must be 1–3');}
+  if(!Array.isArray(w.steps)||!w.steps.length)throw Error('Workflow requires steps');
+  const names=new Set<string>();
+  for(const [i,s] of w.steps.entries()){
+    try{
+      switch(s.action){
+      case 'goto':str(s.path,'path');break;
+      case 'click':str(s.target?.css,'target.css');if(s.target.index!==undefined)integer(s.target.index,0,9999,'index');break;
+      case 'wait':if(!s.selector&&s.ms===undefined)throw Error('wait requires selector or ms');if(s.ms!==undefined)integer(s.ms,0,60000,'ms');break;
+      case 'capture':case 'discover':str(s.name,'name');if(names.has(s.name))throw Error('Duplicate capture name');names.add(s.name);if(s.action==='discover'){if(s.maxDepth!==undefined)integer(s.maxDepth,0,8,'maxDepth');if(s.maxPages!==undefined)integer(s.maxPages,1,150,'maxPages');}break;
+      default:throw Error('Unknown action');
+      }
+    }catch(e){throw Error('Step '+(i+1)+': '+(e as Error).message)}
+  }
+  if(!names.size)throw Error('Workflow requires capture or discover steps');
+  return w;
+}
+export async function getApp(root:string,id:string){assertId(id);const c=await json<Config>(resolve(root,'applications.json'));const found=c.applications.find(a=>a.id===id);if(!found)throw Error('Unknown application '+id);return validateApp(found)}
+export async function getWorkflow(root:string,id:string){assertId(id);const w=validateWorkflow(await json<Workflow>(resolve(root,'workflows',id+'.json')));if(w.id!==id)throw Error('Workflow filename and id do not match');return w}
