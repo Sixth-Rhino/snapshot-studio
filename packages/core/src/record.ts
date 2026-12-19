@@ -4,7 +4,7 @@ import { access } from 'node:fs/promises';
 import { openApp, safeLabel, safeURL, assertPage,settle } from './browser.ts';
 import { assertId, DEFAULT_VIEWPORT, writeJson, validateWorkflow, type Application,type Workflow,type Target } from './model.ts';
 
-function installRecorder(){
+export function installRecorder(){
  if((window as any).__snapshotRecorderInstalled)return;
  (window as any).__snapshotRecorderInstalled=true;
  const css=(s:string)=>CSS.escape(s);

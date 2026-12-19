@@ -74,3 +74,8 @@ The capture engine does not guarantee every screen or every custom control is re
 
 ## Tests
 `npm test` checks workflow validation, route sampling, safety filters and gallery output without Chromium. `npm run test:browser` launches a local fixture with nested routes and verifies replay and screenshots. Set SNAPSHOT_CHROMIUM to a local Chromium binary when necessary. This package uses native Node TypeScript stripping; no build step is necessary.
+
+## Quality gates
+Run `npm test` for the fast local unit/CLI suite, `npm run typecheck` for strict TypeScript checks, `npm run test:browser` for the authenticated browser suite, and `npm run test:all` for both. `npm run test:coverage` reports core line, function and branch coverage; thresholds will be enforced after a successful browser baseline is established (target 85% lines and 90% for the capture engine). `npm run test:smoke` retains the original minimal browser check.
+
+Browser integration tests use a local fixture server with synthetic credentials and data. They exercise multi-level client/campaign navigation, selected record clicks, same-URL tabs, asynchronous loading, dialogs, PNG dimensions, scoped discovery, failed navigation, expired login, safe replay, and recorder selectors. No Lure access or real secrets are needed. Failed test outputs are kept under the printed temporary path (or SNAPSHOT_TEST_OUTPUT). The CI workflow runs on pull requests and main pushes, uploads failed fixture screenshots/manifests and reports coverage. Protect main with the required CI checks before publishing a release.

@@ -1,10 +1,28 @@
 {
-  "name":"snapshot-studio",
-  "version":"0.2.0",
-  "private":true,
-  "type":"module",
-  "engines":{"node":">=22.18.0"},
-  "workspaces":["packages/*"],
-  "scripts":{"snapshot":"node --env-file-if-exists=.env packages/cli/src/index.ts","test":"node --test tests/*.test.ts","test:browser":"node tests/browser-smoke.ts"},
-  "dependencies":{"playwright":"^1.58.0"}
+  "name": "snapshot-studio",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "snapshot": "node --env-file-if-exists=.env packages/cli/src/index.ts",
+    "test": "node --test tests/*.test.ts",
+    "test:browser": "node --test tests/browser/*.test.ts",
+    "test:smoke": "node tests/browser-smoke.ts",
+    "test:all": "node --test tests/*.test.ts tests/browser/*.test.ts",
+    "test:coverage": "node --experimental-test-coverage --test-coverage-include=\"packages/core/src/*.ts\" --test tests/*.test.ts tests/browser/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "playwright": "^1.58.0"
+  },
+  "devDependencies": {
+    "typescript": "~5.9.3",
+    "@types/node": "^24.0.0"
+  }
 }

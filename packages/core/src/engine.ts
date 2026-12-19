@@ -1,11 +1,11 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { DEFAULT_VIEWPORT, slug, writeJson, validateWorkflow, type Application,type Workflow } from './model.ts';
+import { DEFAULT_VIEWPORT, slug, writeJson, validateWorkflow, validateApp, type Application,type Workflow } from './model.ts';
 import { openApp, clicked, assertPage, settle, safeURL,normalizeRoute } from './browser.ts';
 import type { Page, BrowserContext } from 'playwright';
 
-const esc=(s:unknown)=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
+const esc=(s:unknown)=>String(s??'').replace(/[&<>"']/g,c=>(({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'} as Record<string,string>)[c]!));
 export async function gallery(dir:string,m:any){
  const cards=m.captures.map((c:any)=>'<article data-label="'+esc((c.name+' '+c.url).toLowerCase())+'"><a href="'+esc(c.file)+'"><img loading="lazy" src="'+esc(c.file)+'" alt="'+esc(c.name)+'"></a><div><h2>'+esc(c.name)+'</h2><p>'+esc(c.url)+'</p></div></article>').join('');
  const failures=m.steps.filter((s:any)=>s.status==='failed').map((s:any)=>'<li>'+esc(s.index+' · '+s.action+' · '+s.error)+'</li>').join('');
@@ -13,7 +13,9 @@ export async function gallery(dir:string,m:any){
  *{box-sizing:border-box}body{margin:0;background:#f4f6fa;color:#172236;font:15px system-ui,sans-serif}header{background:#fff;border-bottom:1px solid #dce2ea;padding:22px max(24px,calc((100vw - 1440px)/2));position:sticky;top:0;z-index:1}h1{font-size:23px;margin:0}p{margin:6px 0;color:#57667e;overflow-wrap:anywhere}input{font:inherit;padding:9px 12px;border:1px solid #c5cedb;border-radius:6px;width:min(100%,440px);margin-top:12px}a{color:#215ec1}main{max-width:1440px;margin:auto;padding:24px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:20px}article{background:#fff;border:1px solid #dce2ea;border-radius:10px;overflow:hidden}article[hidden]{display:none}article>a{display:block;height:220px;background:#e9edf4;overflow:hidden}img{width:100%;height:100%;object-fit:contain;object-position:top}article div{padding:14px}h2{font-size:16px;margin:0}details{margin-top:24px}</style><header><h1>${esc(m.workflowName)}</h1><p>${m.captures.length} screenshots · ${esc(m.status)} · ${esc(m.startedAt)}</p><input placeholder="Filter captures…" aria-label="Filter captures" type="search" id="q"> <a href="manifest.json">Manifest</a></header><main><div class="grid">${cards}</div><details><summary>Failed steps</summary><ul>${failures}</ul></details></main><script>document.getElementById('q').oninput=e=>{for(const el of document.querySelectorAll('article'))el.hidden=!el.dataset.label.includes(e.target.value.toLowerCase())}</script></html>`);
 }
 export async function runWorkflow(root:string,app:Application,workflow:Workflow,options:{headless?:boolean;only?:string}={}){
+ validateApp(app);
  validateWorkflow(workflow);
+ if(workflow.applicationId!==app.id)throw Error('Workflow application does not match configured application');
  if(options.only&&!workflow.steps.some(s=>s.action==='capture'&&s.name===options.only))throw Error('Unknown capture '+options.only);
  const viewport=workflow.viewport||DEFAULT_VIEWPORT;
  const dir=resolve(root,'captures',app.id,workflow.id,new Date().toISOString().replace(/[:.]/g,'-')+'-'+randomUUID().slice(0,6));
