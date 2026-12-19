@@ -1,8 +1,9 @@
+import type { Page } from 'playwright';
 import { createInterface } from 'node:readline/promises';
 import { resolve } from 'node:path';
 import { access } from 'node:fs/promises';
 import { openApp, safeLabel, safeURL, assertPage,settle } from './browser.ts';
-import { assertId, DEFAULT_VIEWPORT, writeJson, validateWorkflow, type Application,type Workflow,type Target } from './model.ts';
+import { assertId, DEFAULT_VIEWPORT, writeJson, validateWorkflow, validateApp, type Application,type Workflow,type Target } from './model.ts';
 
 export function installRecorder(){
  if((window as any).__snapshotRecorderInstalled)return;
@@ -30,29 +31,34 @@ export function installRecorder(){
   void (window as any).__snapshotRecordClick({target,label:text.slice(0,120)}).catch(()=>{});
  },true);
 }
-export async function recordWorkflow(root:string,app:Application,id:string,replace=false){
- assertId(id);const path=resolve(root,'workflows',id+'.json');
+// A programmatic driver can operate a browser and supply the same commands as the terminal.
+export type RecordingDriver = {question:(prompt:string,page:Page)=>Promise<string>;headless?:boolean};
+export async function recordWorkflow(root:string,app:Application,id:string,replace=false,driver?:RecordingDriver){
+ validateApp(app);assertId(id);const path=resolve(root,'workflows',id+'.json');
  if(!replace){try{await access(path);throw Error('Workflow already exists; use a new ID or --replace')}catch(e){if((e as NodeJS.ErrnoException).code!=='ENOENT')throw e}}
  const w:Workflow={id,name:id.replace(/-/g,' '),applicationId:app.id,viewport:{...DEFAULT_VIEWPORT},steps:[]};
- const session=await openApp(app,w.viewport,false);const {context,page,browser}=session;
- const rl=createInterface({input:process.stdin,output:process.stdout});
+ const session=await openApp(app,w.viewport,driver?.headless??false);const {context,page,browser}=session;
+ const rl=driver?undefined:createInterface({input:process.stdin,output:process.stdout});
  let active=true;
  try{
   await context.exposeBinding('__snapshotRecordClick',async(source,event:{target:Target;label:string})=>{
-   if(!active||source.page!==page||source.frame!==page.mainFrame()||!safeURL(app,source.frame.url())||typeof event?.target?.css!=='string'||event.target.css.length>1000||!safeLabel(event.label||''))return;
-   w.steps.push({action:'click',target:event.target,label:event.label});console.log('\nRecorded click:',event.label||event.target.css);
+   if(!active||source.page!==page||source.frame!==page.mainFrame()||!safeURL(app,source.frame.url())||typeof event?.target?.css!=='string'||!event.target.css.trim()||event.target.css.length>1000||typeof event.label!=='string'||!safeLabel(event.label))return;
+   if(event.target.index!==undefined&&(!Number.isInteger(event.target.index)||event.target.index<0||event.target.index>9999))return;
+   if(event.target.expectedText!==undefined&&typeof event.target.expectedText!=='string')return;
+   const target:Target={css:event.target.css,...(event.target.index!==undefined?{index:event.target.index}:{}),...(event.target.expectedText!==undefined?{expectedText:event.target.expectedText}:{})};
+   w.steps.push({action:'click',target,label:event.label.slice(0,120)});console.log('\nRecorded click:',event.label||event.target.css);
   });
   await context.addInitScript(installRecorder);
   await page.evaluate(installRecorder);
   context.on('page',p=>{if(p!==page)p.close().catch(()=>{})});
   console.log('Navigate in Chromium. In this terminal: capture NAME, wait MILLISECONDS, done, discard. Do not type secrets or make changes in the app.');
   while(true){
-   const input=(await rl.question('snapshot> ')).trim();
+   const input=(await (driver?driver.question('snapshot> ',page):rl!.question('snapshot> '))).trim();
    if(input==='discard'){console.log('Discarded');return}
    if(input==='done'){active=false;validateWorkflow(w);await writeJson(path,w);console.log('Saved',path);return}
-   if(input.startsWith('capture ')){const name=input.slice(8).trim();await settle(page,app);await assertPage(page,app);if(!name||w.steps.some(s=>'name'in s&&s.name===name)){console.log('Provide a unique capture name');continue}w.steps.push({action:'capture',name});console.log('Marked capture:',name);continue}
-   if(input.startsWith('wait ')){const ms=Number(input.slice(5));if(Number.isInteger(ms)&&ms>=0&&ms<=60000){w.steps.push({action:'wait',ms});continue}}
+   if(input==='capture'||input.startsWith('capture ')){const name=input.slice(8).trim();await settle(page,app);await assertPage(page,app);if(!name||w.steps.some(s=>'name'in s&&s.name===name)){console.log('Provide a unique capture name');continue}w.steps.push({action:'capture',name});console.log('Marked capture:',name);continue}
+   if(input.startsWith('wait ')){const raw=input.slice(5).trim();const ms=Number(raw);if(raw&&Number.isInteger(ms)&&ms>=0&&ms<=60000){w.steps.push({action:'wait',ms});continue}}
    console.log('Commands: capture NAME | wait MILLISECONDS | done | discard');
   }
- }finally{active=false;rl.close();await browser.close()}
+ }finally{active=false;rl?.close();await browser.close()}
 }

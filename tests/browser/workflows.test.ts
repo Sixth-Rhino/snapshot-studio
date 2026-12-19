@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp, mkdir, readFile, rm, readdir} from 'node:fs/promises';
+import {mkdtemp, mkdir, readFile, rm, readdir, access} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
-import { runWorkflow,openApp,installRecorder,DEFAULT_VIEWPORT,type Workflow,type Step } from '../../packages/core/src/index.ts';
+import { runWorkflow,openApp,installRecorder,recordWorkflow,DEFAULT_VIEWPORT,getWorkflow,type Workflow,type Step } from '../../packages/core/src/index.ts';
 import {startFixture} from './fixture.ts';
+import type {Page} from 'playwright';
 
 const testRoot=resolve(process.env.SNAPSHOT_TEST_OUTPUT||join(tmpdir(),'snapshot-studio-test-artifacts'));
 async function usingFixture(fn:(f:Awaited<ReturnType<typeof startFixture>>,root:string)=>Promise<void>){
@@ -86,4 +87,65 @@ test('recorder captures stable selectors across navigations and ignores destruct
   assert.equal(events[1].target.index,0);assert.equal(f.counters.destructiveGet,0);
   assert.match(s.page.url(),/campaigns\/43$/);
  }finally{await s.browser.close()}
+}));
+
+
+test('complete recorder lifecycle: capture names, delay, selector events, save and replay',async()=>usingFixture(async(f,root)=>{
+ const pages:Page[]=[];
+ const commands:(string|((p:Page)=>Promise<string>))[]=[
+  'unknown-command','capture','wait bananas','wait -1','wait 60001','wait 50',
+  'capture home','capture home',
+  async p=>{await p.getByTestId('clients').click();return 'capture clients'},
+  async p=>{await p.getByTestId('client-row').nth(0).click();await p.getByTestId('campaign-row').click();return 'capture campaign'},
+  async p=>{
+   await p.evaluate(async()=>{
+    const binding=(window as any).__snapshotRecordClick;
+    await binding({target:{css:'   '},label:'empty target'});
+    await binding({target:{css:'a',index:-1},label:'invalid position'});
+    await binding({target:{css:'a',expectedText:123},label:'invalid text'});
+    await binding({target:{css:'a'},label:'Delete campaign'});
+    await binding({target:{css:'a'},label:123});
+   });
+   await p.getByTestId('tokens').click();await p.locator('#loaded').waitFor({state:'visible'});return 'capture AI Tokens';
+  },'done'
+ ];
+ let index=0;
+ await recordWorkflow(root,f.app,'recorded-campaign',false,{headless:true,question:async(_prompt,p)=>{
+  pages.push(p);const next=commands[index++];assert.notEqual(next,undefined,'Unexpected extra prompt');
+  return typeof next==='function'?next(p):next as string;
+ }});
+ assert(pages.at(-1)?.isClosed());
+ const recorded=await getWorkflow(root,'recorded-campaign');
+ assert.deepEqual(recorded.steps.map(s=>s.action),['wait','capture','click','capture','click','click','capture','click','capture']);
+ assert.deepEqual(recorded.steps.filter(s=>s.action==='capture').map(s=>s.name),['home','clients','campaign','AI Tokens']);
+ const first=recorded.steps[0];assert(first.action==='wait');assert.equal(first.ms,50);
+ const selected=recorded.steps.find(s=>s.action==='click'&&s.target.css.includes('client-row'));
+ assert(selected?.action==='click');assert.equal(selected.target.index,0);
+ const r=await runWorkflow(root,f.app,recorded,{headless:true});
+ assert.equal(r.manifest.status,'complete');assert.deepEqual(r.manifest.captures.map((c:any)=>c.name),['home','clients','campaign','AI Tokens']);
+ assert.equal(f.counters.mutation,0);
+}));
+
+test('discard, overwrite protection and explicit replacement preserve workflow files correctly',async()=>usingFixture(async(f,root)=>{
+ const pages:Page[]=[];
+ const drive=(commands:string[])=>({headless:true,question:async(_prompt:string,p:Page)=>{pages.push(p);const next=commands.shift();assert(next!==undefined);return next}});
+ await recordWorkflow(root,f.app,'discarded',false,drive(['capture temporary','discard']));
+ assert(pages.at(-1)?.isClosed());await assert.rejects(access(join(root,'workflows','discarded.json')));
+ await recordWorkflow(root,f.app,'existing',false,drive(['capture first','done']));
+ const original=await readFile(join(root,'workflows','existing.json'),'utf8');
+ const logins=f.counters.login;
+ await assert.rejects(recordWorkflow(root,f.app,'existing',false,drive(['capture unwanted','done'])),/Workflow already exists/);
+ assert.equal(f.counters.login,logins);assert.equal(await readFile(join(root,'workflows','existing.json'),'utf8'),original);
+ await recordWorkflow(root,f.app,'existing',true,drive(['capture discarded replacement','discard']));
+ assert.equal(await readFile(join(root,'workflows','existing.json'),'utf8'),original);
+ await recordWorkflow(root,f.app,'existing',true,drive(['capture replaced','done']));
+ const updated=await getWorkflow(root,'existing');assert.deepEqual(updated.steps,[{action:'capture',name:'replaced'}]);
+}));
+
+test('invalid completion and interrupted recording close the browser without saving',async()=>usingFixture(async(f,root)=>{
+ const pages:Page[]=[];
+ await assert.rejects(recordWorkflow(root,f.app,'empty',false,{headless:true,question:async(_prompt,p)=>{pages.push(p);return 'done'}}),/Workflow requires steps/);
+ assert(pages.at(-1)?.isClosed());await assert.rejects(access(join(root,'workflows','empty.json')));
+ await assert.rejects(recordWorkflow(root,f.app,'interrupted',false,{headless:true,question:async(_prompt,p)=>{pages.push(p);throw Error('Simulated input interruption')}}),/Simulated input interruption/);
+ assert(pages.at(-1)?.isClosed());await assert.rejects(access(join(root,'workflows','interrupted.json')));
 }));
