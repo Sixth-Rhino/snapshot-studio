@@ -3,11 +3,12 @@ import type {AddressInfo} from 'node:net';
 import type {Application} from '../../packages/core/src/index.ts';
 export async function startFixture(){
  const counters={login:0,mutation:0,readOnly:0,destructiveGet:0};
+ let activeSession=true;
  const user='fixture-user',password='fixture-password-not-a-real-secret';
  const server=createServer(async(req,res)=>{
   const url=new URL(req.url||'/','http://fixture.test');
   const path=url.pathname;
-  const authenticated=!!req.headers.cookie?.includes('fixture_session=demo');
+  const authenticated=activeSession&&!!req.headers.cookie?.includes('fixture_session=demo');
   const redirect=(to:string)=>{res.writeHead(303,{Location:to});res.end()};
   const html=(title:string,body:string)=>{
    res.setHeader('Content-Type','text/html; charset=utf-8');
@@ -17,14 +18,14 @@ export async function startFixture(){
    let body='';for await(const chunk of req)body+=chunk;
    const params=new URLSearchParams(body);counters.login++;
    if(params.get('username')!==user||params.get('password')!==password){res.statusCode=401;html('Login failed','<p>Invalid credentials</p><input type="password">');return;}
-   res.setHeader('Set-Cookie','fixture_session=demo; HttpOnly; Path=/; SameSite=Lax');redirect('/');return;
+   activeSession=true;res.setHeader('Set-Cookie','fixture_session=demo; HttpOnly; Path=/; SameSite=Lax');redirect('/');return;
   }
   if(path==='/login'){html('Sign in','<form method="post" action="/login"><input name="username" id="username"><input name="password" id="password" type="password"><button id="sign-in" type="submit">Sign in</button></form>');return;}
   if(!authenticated){redirect('/login');return;}
   if(path==='/api/mutation'){counters.mutation++;res.end('mutated');return;}
   if(path==='/api/read-only'){counters.readOnly++;res.end('ok');return;}
   if(path==='/delete'){counters.destructiveGet++;res.end('deleted');return;}
-  if(path==='/expired'){res.setHeader('Set-Cookie','fixture_session=; Max-Age=0; Path=/');redirect('/login');return;}
+  if(path==='/expired'){activeSession=false;res.setHeader('Set-Cookie','fixture_session=; Max-Age=0; Path=/');redirect('/login');return;}
   const nav='<nav id="ready"><a href="/">Home</a><a href="/clients" data-testid="clients">Clients</a></nav>';
   let content:string;
   if(path==='/')content='<h1>Dashboard</h1><div class="private">Fixture sensitive value</div>';

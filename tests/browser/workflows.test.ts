@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp, mkdir, readFile, rm, readdir, access} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
-import { runWorkflow,openApp,installRecorder,recordWorkflow,DEFAULT_VIEWPORT,getWorkflow,type Workflow,type Step } from '../../packages/core/src/index.ts';
+import { runWorkflow,openApp,installRecorder,recordWorkflow,DEFAULT_VIEWPORT,getWorkflow,loginSession,sessionStatus,removeSession,loadSession,type Application,type Workflow,type Step } from '../../packages/core/src/index.ts';
 import {startFixture} from './fixture.ts';
 import type {Page} from 'playwright';
 
@@ -148,4 +148,30 @@ test('invalid completion and interrupted recording close the browser without sav
  assert(pages.at(-1)?.isClosed());await assert.rejects(access(join(root,'workflows','empty.json')));
  await assert.rejects(recordWorkflow(root,f.app,'interrupted',false,{headless:true,question:async(_prompt,p)=>{pages.push(p);throw Error('Simulated input interruption')}}),/Simulated input interruption/);
  assert(pages.at(-1)?.isClosed());await assert.rejects(access(join(root,'workflows','interrupted.json')));
+}));
+
+test('interactive login persists a scoped session for repeated headless runs and detects expiry',async()=>usingFixture(async(f,root)=>{
+ const previous=process.env.SNAPSHOT_HOME;process.env.SNAPSHOT_HOME=join(root,'private-auth-home');
+ const app:Application={...f.app,login:{mode:'session',url:'/login',readySelector:'#ready'}};
+ try{
+  const absent=await runWorkflow(root,app,workflow([capture('missing')]),{headless:true});
+  assert.equal(absent.manifest.status,'failed');assert.match(absent.manifest.steps[0].error,/No saved session/);
+  // The driver exercises the same interactive login lifecycle using synthetic fixture credentials.
+  await loginSession(root,app,{headless:true,authenticate:async p=>{
+   await p.locator('#username').fill(f.user);await p.locator('#password').fill(f.password);await p.locator('#sign-in').click();
+  }});
+  assert.equal(f.counters.login,1);assert.equal(await sessionStatus(root,app),true);
+  assert((await loadSession(root,app)).cookies.some(c=>c.name==='fixture_session'));
+  for(let i=0;i<2;i++){
+   const r=await runWorkflow(root,app,workflow([...toCampaign,capture('campaign')]));
+   assert.equal(r.manifest.status,'complete');assert.equal(r.manifest.captures.length,1);
+   const manifest=await readFile(join(r.dir,'manifest.json'),'utf8');assert(!manifest.includes('fixture_session'));assert(!manifest.includes(f.password));
+  }
+  assert.equal(f.counters.login,1,'saved session is reused without form login');
+  const expired=await runWorkflow(root,app,workflow([{action:'goto',path:'/expired'},capture('unsafe')]));
+  assert.equal(expired.manifest.status,'partial');assert.equal(expired.manifest.captures.length,0);
+  await assert.rejects(sessionStatus(root,app),/Cannot verify saved login/);
+  assert.equal(await removeSession(root,app),true);
+  await assert.rejects(sessionStatus(root,app),/No saved session/);
+ }finally{if(previous===undefined)delete process.env.SNAPSHOT_HOME;else process.env.SNAPSHOT_HOME=previous}
 }));

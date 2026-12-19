@@ -37,7 +37,7 @@ export async function recordWorkflow(root:string,app:Application,id:string,repla
  validateApp(app);assertId(id);const path=resolve(root,'workflows',id+'.json');
  if(!replace){try{await access(path);throw Error('Workflow already exists; use a new ID or --replace')}catch(e){if((e as NodeJS.ErrnoException).code!=='ENOENT')throw e}}
  const w:Workflow={id,name:id.replace(/-/g,' '),applicationId:app.id,viewport:{...DEFAULT_VIEWPORT},steps:[]};
- const session=await openApp(app,w.viewport,driver?.headless??false);const {context,page,browser}=session;
+ const session=await openApp(app,w.viewport,driver?.headless??false,root);const {context,page,browser}=session;
  const rl=driver?undefined:createInterface({input:process.stdin,output:process.stdout});
  let active=true;
  try{

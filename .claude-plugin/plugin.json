@@ -1,0 +1,5 @@
+{
+  "name": "snapshot-studio",
+  "version": "0.3.0",
+  "description": "Locally record and replay authenticated web application screenshot workflows."
+}

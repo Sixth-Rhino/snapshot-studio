@@ -23,3 +23,20 @@ test('CLI help, idempotent initialization, listing and validation',async()=>{
   await assert.rejects(call('record','lure'),/Usage: record/);
  }finally{await rm(root,{recursive:true,force:true})}
 });
+
+test('plugin metadata agrees with CLI package and new init defaults to reusable interactive sessions',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'snapshot-plugin-'));
+ const call=(...args:string[])=>exec(process.execPath,['packages/cli/src/index.ts',...args,'--root',root],{env:{...process.env,SNAPSHOT_HOME:join(root,'private-home')}});
+ try{
+  const manifest=JSON.parse(await readFile('.claude-plugin/plugin.json','utf8'));
+  const pkg=JSON.parse(await readFile('package.json','utf8'));
+  assert.equal(manifest.name,'snapshot-studio');assert.equal(manifest.version,pkg.version);
+  assert.match(await readFile('skills/snapshot/SKILL.md','utf8'),/login APP/);
+  await call('init');
+  const file=join(root,'applications.json');const config=JSON.parse(await readFile(file,'utf8'));
+  assert.equal(config.applications[0].login.mode,'session');
+  config.applications[0].baseUrl='https://fixture.test';await writeFile(file,JSON.stringify(config));
+  await assert.rejects(call('auth-status','lure'),/No saved session/);
+  assert.match((await call('logout','lure')).stdout,/No saved local authentication/);
+ }finally{await rm(root,{recursive:true,force:true})}
+});

@@ -12,7 +12,7 @@ export type Step =
 export type Workflow = {id:string;name:string;applicationId:string;viewport?:{width:number;height:number;deviceScaleFactor?:number};steps:Step[]};
 export type Application = {
   id:string; name:string; baseUrl:string; startPath?:string;
-  login:{mode:'manual'|'credentials'|'none'; url?:string; usernameEnv?:string; passwordEnv?:string; usernameSelector?:string; passwordSelector?:string; submitSelector?:string; readySelector?:string};
+  login:{mode:'session'|'manual'|'credentials'|'none'; url?:string; usernameEnv?:string; passwordEnv?:string; usernameSelector?:string; passwordSelector?:string; submitSelector?:string; readySelector?:string};
   scopePath?:string; excludePaths?:string[]; readOnlyPostPaths?:string[]; settleMs?:number; timeoutMs?:number; maskSelectors?:string[];
 };
 export type Config = {applications:Application[]};
@@ -27,7 +27,8 @@ const integer=(value:unknown,min:number,max:number,label:string)=>{if(!Number.is
 export function validateApp(a:Application){
   assertId(a.id);str(a.name,'Application name');const u=new URL(a.baseUrl);
   if(!['http:','https:'].includes(u.protocol)||u.username||u.password)throw Error('baseUrl must be HTTP(S) without credentials');
-  if(!['manual','credentials','none'].includes(a.login?.mode))throw Error('Invalid login mode');
+  if(!['session','manual','credentials','none'].includes(a.login?.mode))throw Error('Invalid login mode');
+  if(a.login.mode==='session')str(a.login.readySelector,'readySelector for saved session');
   if(a.login.mode==='credentials')for(const key of ['usernameEnv','passwordEnv','usernameSelector','passwordSelector','submitSelector'] as const)str(a.login[key],key);
   if(a.scopePath!==undefined&&(!a.scopePath.startsWith('/')||a.scopePath.startsWith('//')))throw Error('Invalid scopePath');
   return a;

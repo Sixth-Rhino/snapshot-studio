@@ -47,7 +47,7 @@ export async function runWorkflow(root:string,app:Application,workflow:Workflow,
   }finally{await page.close()}
  }
  try{
-  await persist();session=await openApp(app,viewport,!!options.headless);
+  await persist();session=await openApp(app,viewport,options.headless??app.login.mode==='session',root);
   const {page,context}=session;
   for(const [i,step] of workflow.steps.entries()){
    const entry:any={index:i+1,action:step.action,status:'ok'};
