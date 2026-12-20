@@ -75,6 +75,9 @@ The capture engine does not guarantee every screen or every custom control is re
 ## Tests
 `npm test` checks workflow validation, route sampling, safety filters and gallery output without Chromium. `npm run test:browser` launches a local fixture with nested routes and verifies replay and screenshots. Set SNAPSHOT_CHROMIUM to a local Chromium binary when necessary. This package uses native Node TypeScript stripping; no build step is necessary.
 
+## Commit messages
+Commits and pull request titles use Conventional Commits (`feat: …`, `fix: …`). `npm install` turns on a local hook that checks commit messages, and CI checks pull request titles.
+
 ## Quality gates
 Run `npm test` for the fast local unit/CLI suite, `npm run typecheck` for strict TypeScript checks, `npm run test:browser` for the authenticated browser suite, and `npm run test:all` for both. `npm run test:coverage` reports core line, function and branch coverage; enforces an 85% minimum overall core line coverage (90% remains our stretch target). `npm run test:smoke` retains the original minimal browser check.
 
@@ -123,7 +126,7 @@ For all session-mode apps, renewed cookies are saved after a verified run, recor
 
 ## Install as a Claude Code plugin
 
-In Claude Code (Node.js 22.18+ and read access to this repository required):
+In Claude Code (Node.js 22.18+ required):
 ```
 /plugin marketplace add Sixth-Rhino/snapshot-studio
 /plugin install snapshot-studio@sixth-rhino
