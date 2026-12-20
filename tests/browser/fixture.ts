@@ -4,6 +4,7 @@ import type {Application} from '../../packages/core/src/index.ts';
 export async function startFixture(){
  const counters={login:0,mutation:0,readOnly:0,destructiveGet:0};
  let activeSession=true;
+ const list={changed:false};
  const user='fixture-user',password='fixture-password-not-a-real-secret';
  const server=createServer(async(req,res)=>{
   const url=new URL(req.url||'/','http://fixture.test');
@@ -29,6 +30,11 @@ export async function startFixture(){
   const nav='<nav id="ready"><a href="/">Home</a><a href="/clients" data-testid="clients">Clients</a></nav>';
   let content:string;
   if(path==='/')content='<h1>Dashboard</h1><div class="private">Fixture sensitive value</div>';
+  else if(path==='/list'){
+   const row=(name:string,info:string,to:number)=>'<tr onclick="location.href=\'/clients/'+to+'\'"><td><div>'+name+'</div><small>slug</small></td><td>'+info+'</td></tr>';
+   const rows=list.changed?[row('Acme Two','new',7),row('Other','9 days ago',99),row('Acme','5 days ago',12)]:[row('Acme','4 days ago',12),row('Other','1 day ago',99)];
+   content='<table><tbody>'+rows.join('')+'</tbody></table>';
+  }
   else if(path==='/clients')content='<h1>Clients</h1><a data-testid="client-row" href="/clients/12">Acme</a><a data-testid="client-row" href="/clients/99">Other</a><a hidden href="/hidden">Hidden</a>';
   else if(/^\/clients\/\d+$/.test(path))content='<h1>Client overview</h1><a data-testid="campaign-row" href="'+path+'/campaigns/43">Summer campaign</a>';
   else if(path.endsWith('/builder'))content='<h1>Page Builder</h1><p>Builder configuration</p>';
@@ -39,5 +45,5 @@ export async function startFixture(){
  await new Promise<void>((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve)});
  const baseUrl='http://127.0.0.1:'+(server.address() as AddressInfo).port;
  const app:Application={id:'fixture',name:'Fixture',baseUrl,startPath:'/',login:{mode:'credentials',url:'/login',usernameEnv:'SNAPSHOT_FIXTURE_USER',passwordEnv:'SNAPSHOT_FIXTURE_PASSWORD',usernameSelector:'#username',passwordSelector:'#password',submitSelector:'#sign-in',readySelector:'#ready'},settleMs:100,timeoutMs:2500,readOnlyPostPaths:['/api/read-only'],maskSelectors:['.private']};
- return {app,user,password,counters,close:async()=>{server.closeAllConnections();await new Promise<void>(r=>server.close(()=>r()))}};
+ return {app,user,password,counters,list,close:async()=>{server.closeAllConnections();await new Promise<void>(r=>server.close(()=>r()))}};
 }

@@ -18,9 +18,9 @@ Edit applications.json, set your actual app's baseUrl and startPath, and use a r
 ```sh
 npm run snapshot -- record lure campaign-management
 ```
-Navigate in Chromium. The terminal logs clicks. When you reach a screen, enter `capture campaign-overview` in the terminal. Continue navigating and mark further captures, including tabs and dialogs. `wait 1500` adds a delay to the replay; `done` saves the JSON, `discard` saves nothing. The recorder marks screenshots; the **run** creates them. To overwrite an existing definition explicitly use --replace.
+Navigate in Chromium. While recording, a toolbar at the top centre has **Capture** and **Done** buttons, and **Ctrl+Shift+S** also captures (use it when a dialog is open). Captures are named from the dialog or page heading and selected tab. The toolbar never appears in screenshots, which are taken during replay. The terminal commands still work. The terminal logs clicks. When you reach a screen, enter `capture campaign-overview` in the terminal. Continue navigating and mark further captures, including tabs and dialogs. `wait 1500` adds a delay to the replay; `done` saves the JSON, `discard` saves nothing. The recorder marks screenshots; the **run** creates them. To overwrite an existing definition explicitly use --replace.
 
-The recorder captures clicks (prefer data-testid attributes, IDs and links) but not typed values, keyboard navigation, address bar actions, drag-and-drop, cross-origin or iframe UI. Review the JSON: remove expectedText and use a selector/index for dynamic representative client or campaign selection; add explicit goto/wait steps where necessary. Some custom widgets may need manually authored selectors. The recorder's labels can include internal record names; review before sharing.
+The recorder captures clicks (prefer data-testid attributes, IDs and links) but not typed values, keyboard navigation, address bar actions, drag-and-drop, cross-origin or iframe UI. Table rows are recorded by name (`containsText`: one line or cell of the row must read exactly this), so reordering and changing counts or dates do not break replay. Review the JSON: remove expectedText and use a selector/index for dynamic representative client or campaign selection; add explicit goto/wait steps where necessary. Some custom widgets may need manually authored selectors. The recorder's labels can include internal record names; review before sharing.
 
 ## Replay
 ```sh
@@ -105,6 +105,21 @@ npm run snapshot -- logout lure
 The login command opens a visible browser, you sign in directly (including MFA), and confirm in the terminal. The engine verifies the authenticated landing screen before saving state. Later session-mode runs default to headless; use --headed for debugging. If the session is missing or expired, run login again. logout removes the local saved session; it does not revoke the server-side login. Each workflow opens an isolated browser context using the same saved state.
 
 Sessions use Playwright cookies, local storage and IndexedDB for the application's origin, with compatible parent-domain cookies; unrelated origin state is discarded. State is stored under ~/.snapshot-studio/auth/<project-hash>/<app-id>.json, outside the app repository. SNAPSHOT_HOME can override the private storage root. On Unix, directories and files are restricted to owner-only permissions; files are **not encrypted** and should be treated as credentials. Windows relies on user filesystem ACLs. The app must support reusable browser state; SSO flows requiring IdP cookies, sessionStorage, device-bound authentication or state outside the app origin may require another login. Existing request safeguards can block token-refresh POSTs; do not enable write endpoints to workaround this.
+
+### Short-lived sessions
+
+Some sign-in systems (Clerk and other token-based providers) expire the session quickly and renew it with a request that replay would otherwise block. List those renewal addresses in the application's login settings; `*` stands for exactly one path segment:
+```json
+"sessionRefreshUrls": [
+  "https://clerk.example.com/v1/client/handshake",
+  "https://clerk.example.com/v1/client/sessions/*/touch",
+  "https://clerk.example.com/v1/client/sessions/*/tokens",
+  "https://clerk.example.com/v1/client/sessions/*/tokens/*"
+]
+```
+Snapshot Studio lets through only POST requests and GET page navigations to those addresses, and keeps their hosts' cookies with the saved session. List renewal endpoints only, never endpoints that change data. Run login again after changing this setting.
+
+For all session-mode apps, renewed cookies are saved after a verified run, recording or status check; a signed-out page never replaces the saved session. A saved session that can be renewed is a longer-lived credential, so protect it accordingly.
 
 ## Load as a local Claude Code plugin
 
