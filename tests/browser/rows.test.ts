@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {mkdtemp,rm,readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {recordWorkflow,runWorkflow,getWorkflow} from '../../packages/core/src/index.ts';
@@ -34,6 +34,9 @@ test('replay stops rather than guess when a row name is missing or matches twice
   for(const [name,message] of [['Nobody',/not found/],['slug',/ambiguous/]] as const){
    const result=await runWorkflow(root,app,{id:'rows',name:'Rows',applicationId:app.id,steps:[{action:'click',target:{css:'tbody > tr',containsText:name}},{action:'capture',name:'client'}]},{headless:true});
    assert.equal(result.manifest.status,'partial');assert.match(result.manifest.steps[0].error,message);assert.equal(result.manifest.captures.length,0);
+   assert.equal(result.manifest.steps[0].screenshot,'failed-step-1.png');
+   assert.equal((await readFile(join(result.dir,'failed-step-1.png'))).subarray(1,4).toString(),'PNG');
+   assert.match(await readFile(join(result.dir,'index.html'),'utf8'),/href="failed-step-1\.png">What was on screen/);
   }
  }finally{delete process.env.SNAPSHOT_FIXTURE_USER;delete process.env.SNAPSHOT_FIXTURE_PASSWORD;await f.close();await rm(root,{recursive:true,force:true})}
 });

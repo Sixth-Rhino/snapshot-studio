@@ -83,7 +83,7 @@ Table rows are found by name (`containsText`), so reordering and changing counts
 
 `sampleRecords` (on by default) captures one of each kind of record page. See `examples/campaign-management.json` for a sample workflow.
 
-Each run creates `captures/<app>/<workflow>/<timestamp>/` with the screenshots, `manifest.json` and the gallery. If a navigation step fails, the run stops so it can't capture the wrong screen.
+Each run creates `captures/<app>/<workflow>/<timestamp>/` with the screenshots, `manifest.json` and the gallery. If a navigation step fails, the run stops so it can't capture the wrong screen. A failed step saves `failed-step-<number>.png`, showing what was on screen (masked like other captures), and the gallery links to it.
 
 ## Signing in
 
