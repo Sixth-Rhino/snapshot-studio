@@ -1,4 +1,4 @@
-# Snapshot Studio 0.4
+# Snapshot Studio
 
 Repeatable screenshots of web applications, including ones behind a login. Record a path through your app once, then replay it whenever you want fresh screenshots.
 
@@ -64,13 +64,13 @@ Click through your app in the browser that opens. A toolbar at the top centre ha
 - **Hide**: then click a name, figure or area to mask it in screenshots. A short name is masked wherever it appears; anything else is masked where it is.
 - **Done**: save the workflow.
 
-The terminal also accepts `capture [name]`, `wait <milliseconds>`, `done` and `discard`. A workflow needs at least one capture. Screenshots are taken when you **run** it, so the toolbar never appears in them.
+The terminal also accepts `capture [name]`, `wait <milliseconds>`, `done` and `discard`. A workflow needs at least one capture, so **Done** without one keeps recording. Screenshots are taken when you **run** it, so the toolbar never appears in them.
 
 Only clicks are recorded: not typing, keyboard navigation, address-bar actions, drag-and-drop or anything inside iframes. Clicks in forms and on destructive-looking labels are blocked.
 
 Table rows are found by name (`containsText`), so reordering and changing counts or dates don't break replay. Other clicks expect the same label (`expectedText`); remove it from the JSON if the label changes often. Add `goto` or `wait` steps by hand where needed. Workflows can contain record names, so review them before sharing.
 
-To add screens later, run the same command with `--append`. It replays the existing steps, then records from where they end and adds the new steps. It can't insert steps in the middle; edit the JSON for that.
+To add screens later, run the same command with `--append`. It replays the existing steps, then records from where they end and adds the new steps; the toolbar appears once the replay finishes. If an old step no longer works, it stops and leaves the file unchanged. It can't insert steps in the middle; edit the JSON for that.
 
 ## Workflow options
 
@@ -85,7 +85,7 @@ To add screens later, run the same command with `--append`. It replays the exist
 
 `sampleRecords` (on by default) captures one of each kind of record page. See `examples/campaign-management.json` for a sample workflow.
 
-Each run creates `captures/<app>/<workflow>/<timestamp>/` with the screenshots, `manifest.json` and the gallery. If a navigation step fails, the run stops so it can't capture the wrong screen. A failed step saves `failed-step-<number>.png`, showing what was on screen (masked like other captures), and the gallery links to it.
+Each run creates `captures/<app>/<workflow>/<timestamp>/` with the screenshots, `manifest.json` and the gallery. If a navigation step fails, the run stops so it can't capture the wrong screen. A failed step saves `failed-step-<number>.png`, showing what was on screen (masked like other captures), and the gallery links to it. There is no such image if the run fails before the app opens, such as with an expired login.
 
 ## Signing in
 
@@ -143,6 +143,14 @@ Put the two variables in a `.env` file in your `--root` folder, and never commit
 ```
 
 Restart Claude Code, then type `/snapshot-studio:snapshot init` in your project. On first use the skill asks before installing Playwright and Chromium. App data lives in `.snapshot-studio/<app>/` in your project; add `.snapshot-studio/` to its `.gitignore`. For `login` and `record`, the skill gives you a command to run in your own terminal.
+
+| Task | Type in Claude |
+|---|---|
+| Set up an app | `/snapshot-studio:snapshot init my-app` |
+| Sign in, record | `/snapshot-studio:snapshot login my-app`, `… record my-app client-tour` |
+| List and run workflows | `/snapshot-studio:snapshot list`, `… run client-tour`, `… run-all my-app` |
+
+To use a different data folder, name it after the command, for example `… list using /path/to/folder`.
 
 To try a local checkout without installing: `claude --plugin-dir /path/to/snapshot-studio`. Installed copies update when the version in `.claude-plugin/plugin.json` changes.
 
