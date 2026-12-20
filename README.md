@@ -1,4 +1,4 @@
-# Snapshot Studio 0.3
+# Snapshot Studio 0.4
 
 Repeatable authenticated screenshots of web applications. Local only, TypeScript + Playwright, JSON workflows/manifests, no database or AI API. This release includes the engine, terminal CLI, browser-assisted recorder, reusable sessions and local Claude Code plugin; there is no graphical management interface.
 
@@ -65,7 +65,7 @@ From the Snapshot Studio project root:
 mkdir -p .claude/skills
 cp -R skills/snapshot .claude/skills/snapshot
 ```
-Open Claude Code in the project, then explicitly invoke /snapshot list, /snapshot run WORKFLOW or /snapshot record APP WORKFLOW. The skill calls the same CLI; no MCP or API key is required. For manual login and recording, Claude should give the user the interactive command rather than attempting to handle their credentials. Alternatively, load the bundled local plugin described below. The source package is not published or registered in a marketplace.
+Open Claude Code in the project, then explicitly invoke /snapshot list, /snapshot run WORKFLOW or /snapshot record APP WORKFLOW. The skill calls the same CLI; no MCP or API key is required. For manual login and recording, Claude should give the user the interactive command rather than attempting to handle their credentials. Alternatively, load the bundled local plugin described below.
 
 ## Safety and limitations
 Use a read-only account on staging/demo data. After login browser routes block mutation HTTP methods and new WebSockets, constrain navigation to the application scope, and exclude destructive labels/URLs and forms. This is **best effort, not a security boundary**: GET endpoints, pre-existing connections, navigation redirects, and local UI interactions may still change state. The recorder blocks common destructive clicks, but normal manual actions can affect the application. Never use production admin credentials. A read-only POST allowlist is supported only for audited same-origin exact paths (not mixed GraphQL endpoints). Dynamic builder screens relying on blocked endpoints may not fully render.
@@ -121,14 +121,14 @@ Snapshot Studio lets through only POST requests and GET page navigations to thos
 
 For all session-mode apps, renewed cookies are saved after a verified run, recording or status check; a signed-out page never replaces the saved session. A saved session that can be renewed is a longer-lived credential, so protect it accordingly.
 
-## Load as a local Claude Code plugin
+## Install as a Claude Code plugin
 
-This repository includes .claude-plugin/plugin.json and the bundled snapshot skill. Install dependencies in the checkout, then start Claude Code with the plugin directory:
-```sh
-cd /path/to/snapshot-studio
-npm install
-npx playwright install chromium
-claude --plugin-dir /path/to/snapshot-studio
+In Claude Code (Node.js 22.18+ and read access to this repository required):
 ```
+/plugin marketplace add Sixth-Rhino/snapshot-studio
+/plugin install snapshot-studio@sixth-rhino
+```
+Restart Claude Code, then type /snapshot-studio:snapshot init in the project you want to capture. On first use the skill asks before installing Playwright and Chromium. Each application's configuration, workflows and screenshots live in .snapshot-studio/<app>/ in your project; add .snapshot-studio/ to its .gitignore. Saved logins are tied to that folder's path, so log in again if you move it. For login and recording the skill gives you a command to run in your own terminal. Releases reach installed copies when the version in .claude-plugin/plugin.json changes.
 
-Invoke /snapshot-studio:snapshot init or /snapshot-studio:snapshot run campaign-management. The skill keeps user data separate from the plugin checkout via --root. When called from a target project's Claude session, use a dedicated .snapshot-studio configuration directory there; review and ignore screenshots and manifests before committing application changes. Interactive login and recording are run by the user in a terminal. This is a source-based local plugin; marketplace publishing and dependency bootstrap for installed copies remain future work.
+To try a local checkout without installing: claude --plugin-dir /path/to/snapshot-studio
+
