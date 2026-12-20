@@ -160,7 +160,7 @@ Screenshots and manifests can contain private information. Nothing is sent to an
 | `npm run typecheck` | Strict TypeScript check |
 | `npm run test:browser` | Browser tests against a local fixture app |
 | `npm run test:all` | Unit and browser tests |
-| `npm run test:coverage` | Coverage, with an 85% minimum for core lines |
+| `npm run test:coverage` | Coverage, with an 85% minimum for core lines (excluding the in-page toolbar script, which the browser tests exercise) |
 
 There is no build step. Set `SNAPSHOT_CHROMIUM` to use a particular Chromium binary. Failed browser tests keep their output (see `SNAPSHOT_TEST_OUTPUT`).
 
