@@ -49,7 +49,7 @@ Set the app login object in applications.json:
   "readySelector": "nav"
 }
 ```
-Copy .env.example to .env, set your credentials there and never commit it. Then you can add --headless to run commands. For MFA or SSO prefer session mode with interactive login. Legacy manual and credentials modes do not persist browser sessions; run-all may require login for each workflow. For public pages use mode none.
+Create a .env file in the folder you pass as --root (default: the current folder), set LURE_USERNAME and LURE_PASSWORD (the names given in usernameEnv and passwordEnv) there, and never commit it. Then you can add --headless to run commands. For MFA or SSO prefer session mode with interactive login. Legacy manual and credentials modes do not persist browser sessions; run-all may require login for each workflow. For public pages use mode none.
 
 ## Optional discovery
 
