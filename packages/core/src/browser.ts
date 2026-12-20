@@ -1,6 +1,6 @@
 import { chromium, type BrowserContext,type Page } from 'playwright';
 import { createInterface } from 'node:readline/promises';
-import {DEFAULT_VIEWPORT,validateApp,type Application,type Target} from './model.ts';
+import {DEFAULT_VIEWPORT,validateApp,loginHint,type Application,type Target} from './model.ts';
 import {loadSession,saveSession} from './auth-store.ts';
 
 const RISKY=/\b(delete|destroy|remove|archive|revoke|refund|publish|unpublish|send|submit|save|purchase|checkout|pay|cancel|confirm|invite|upload|import|export|logout|log out|sign out|disable|enable|reset|approve|reject|deactivate|create|add|update|edit)\b/i;
@@ -20,14 +20,14 @@ export function normalizeRoute(url:string, sample=true){
  const u=new URL(url);return u.origin+(sample?u.pathname.replace(/\/(?:\d+|[a-f0-9]{24}|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})(?=\/|$)/gi,'/:id'):u.pathname)+u.search+u.hash;
 }
 export async function settle(page:Page,app:Application){await page.waitForLoadState('domcontentloaded').catch(()=>{});await page.waitForTimeout(app.settleMs??600);}
-export async function assertPage(page:Page,app:Application){if(!safeURL(app,page.url()))throw Error('Page outside allowed navigation scope');if(app.login.mode==='session'&&app.login.url){const login=new URL(app.login.url,app.baseUrl),current=new URL(page.url());if(login.origin===current.origin&&login.pathname===current.pathname)throw Error('Authentication required; run snapshot login '+app.id)}if(await page.locator('input[type=password]:visible').count())throw Error('Authentication required');}
+export async function assertPage(page:Page,app:Application){if(!safeURL(app,page.url()))throw Error('Page outside allowed navigation scope');if(app.login.mode==='session'&&app.login.url){const login=new URL(app.login.url,app.baseUrl),current=new URL(page.url());if(login.origin===current.origin&&login.pathname===current.pathname)throw Error('Authentication required; log in to '+app.id+' again')}if(await page.locator('input[type=password]:visible').count())throw Error('Authentication required');}
 // Persistent sessions require a positive authenticated-page assertion.
-async function verifySessionPage(page:Page,app:Application){
+async function verifySessionPage(page:Page,app:Application,root:string){
  try{
   await assertPage(page,app);
   if(!app.login.readySelector)throw Error('Missing authenticated selector');
   await page.locator(app.login.readySelector).waitFor({state:'visible'});
- }catch{throw Error('Authentication is missing or expired; run snapshot login '+app.id)}
+ }catch{throw Error('Authentication is missing or expired; '+loginHint(root,app.id))}
 }
 // Some sign-in systems use short-lived tokens. Let through only the renewal URLs the application lists.
 export function sessionRefresh(app:Application,verb:string,u:URL,navigation:boolean){
@@ -74,7 +74,7 @@ export async function loginSession(root:string,app:Application,driver?:LoginDriv
    try{await rl.question('Sign in directly in Chromium (including MFA), then press Enter here. ')}finally{rl.close()}
   }
   const start=safeURL(app,app.startPath||app.baseUrl);if(!start)throw Error('Unsafe start path');
-  await page.goto(start);await settle(page,app);await verifySessionPage(page,app);
+  await page.goto(start);await settle(page,app);await verifySessionPage(page,app,root);
   await saveSession(root,app,await context.storageState({indexedDB:true}));
  }finally{await browser.close()}
 }
@@ -103,8 +103,8 @@ export async function openApp(app:Application,viewport:any,headless:boolean,root
   const start=safeURL(app,app.startPath||app.baseUrl);if(!start)throw Error('Unsafe start path');
   try{
    await page.goto(start);await settle(page,app);
-   if(app.login.mode==='session')await verifySessionPage(page,app);else await assertPage(page,app);
-  }catch(e){if(app.login.mode==='session')throw Error('Cannot verify saved login; run snapshot login '+app.id);throw e}
+   if(app.login.mode==='session')await verifySessionPage(page,app,root??process.cwd());else await assertPage(page,app);
+  }catch(e){if(app.login.mode==='session')throw Error('Cannot verify saved login; '+loginHint(root??process.cwd(),app.id));throw e}
   const sessionRoot=root??process.cwd();
   await keepRenewedSession(sessionRoot,app,context,page);
   const close=async()=>{try{await keepRenewedSession(sessionRoot,app,context,page)}finally{await browser.close()}};

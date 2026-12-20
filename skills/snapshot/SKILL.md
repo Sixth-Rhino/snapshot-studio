@@ -2,7 +2,7 @@
 name: snapshot
 description: Configure, authenticate, record, validate and replay local Snapshot Studio screenshot workflows. Invoke explicitly when capturing application screens.
 disable-model-invocation: true
-argument-hint: "[init|list|login APP|auth-status APP|logout APP|record APP WORKFLOW|validate WORKFLOW|run WORKFLOW|run-all APP]"
+argument-hint: "[init APP|list|login APP|auth-status APP|logout APP|record APP WORKFLOW|validate WORKFLOW|run WORKFLOW|run-all APP]"
 ---
 # Snapshot Studio
 
@@ -30,7 +30,7 @@ This repeats after a plugin update. After init, suggest adding .snapshot-studio/
 
 ## Operations
 
-- init: create local JSON configuration if absent. Help the user set URL, startPath, and a positive authenticated-page readySelector.
+- init APP: create local JSON configuration if absent. Help the user set URL, startPath, and a positive authenticated-page readySelector.
 - login APP: give the user the full node command, with TOOL and DATA filled in, to run in their own local interactive terminal. The browser opens for direct sign-in and MFA. Never ask for credentials in chat.
 - auth-status APP: check the stored session in headless Chromium without reading credentials into Claude.
 - logout APP: remove the stored local session only when explicitly requested; this does not sign the user out of the website.

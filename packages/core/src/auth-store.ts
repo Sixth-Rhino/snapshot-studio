@@ -3,7 +3,7 @@ import {resolve,join} from 'node:path';
 import {randomUUID,createHash} from 'node:crypto';
 import {homedir} from 'node:os';
 import type {BrowserContext} from 'playwright';
-import {assertId,type Application} from './model.ts';
+import {assertId,loginHint,type Application} from './model.ts';
 export type BrowserState=Awaited<ReturnType<BrowserContext['storageState']>>;
 type StoredSession={version:1;applicationId:string;origin:string;savedAt:string;state:BrowserState};
 const missing=(e:unknown)=>(e as NodeJS.ErrnoException)?.code==='ENOENT';
@@ -43,9 +43,9 @@ export async function loadSession(root:string,app:Application):Promise<BrowserSt
   if(value.version!==1||value.applicationId!==app.id||value.origin!==new URL(app.baseUrl).origin||!Array.isArray(value.state?.cookies)||!Array.isArray(value.state?.origins))throw Error('Invalid session');
   return scopedState(app,value.state);
  }catch(e){
-  if(missing(e))throw Error('No saved session; run snapshot login '+app.id);
+  if(missing(e))throw Error('No saved session; '+loginHint(root,app.id));
   // Never include JSON parse details or token values in diagnostics.
-  throw Error('Saved session cannot be used safely; run snapshot login '+app.id);
+  throw Error('Saved session cannot be used safely; '+loginHint(root,app.id));
  }
 }
 export async function removeSession(root:string,app:Application){

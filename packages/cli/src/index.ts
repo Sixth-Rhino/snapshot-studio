@@ -2,10 +2,10 @@
 import { resolve } from 'node:path';
 import { mkdir, readdir, access } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
-import { getApp,getWorkflow,writeJson,validateApp,validateWorkflow,runWorkflow,recordWorkflow,loginSession,sessionStatus,removeSession, type Application,type Workflow } from '../../core/src/index.ts';
+import { getApp,getWorkflow,writeJson,json,assertId,validateApp,validateWorkflow,runWorkflow,recordWorkflow,loginSession,sessionStatus,removeSession, type Application,type Workflow,type Config } from '../../core/src/index.ts';
 
 const help=`Snapshot Studio
-  npm run snapshot -- init
+  npm run snapshot -- init [app-id]
   npm run snapshot -- list
   npm run snapshot -- login <app-id>
   npm run snapshot -- auth-status <app-id>
@@ -26,8 +26,14 @@ async function names(){const dir=resolve(root,'workflows');if(!await exist(dir))
 async function main(){
  if(!cmd||values.help||cmd==='help'){console.log(help);return}
  if(cmd==='init'){
-  const app:Application={id:'lure',name:'Lure',baseUrl:'https://app.example.com/',startPath:'/',login:{mode:'session',readySelector:'nav'},scopePath:'/',settleMs:700,timeoutMs:12000,excludePaths:[],readOnlyPostPaths:[],maskSelectors:[]};
-  const w:Workflow={id:'dashboard',name:'Dashboard',applicationId:'lure',viewport:{width:1920,height:1080,deviceScaleFactor:2},steps:[{action:'capture',name:'dashboard',fullPage:false}]};
+  const appId=id??'app';assertId(appId);
+  // An existing configuration is kept, so the starter workflow has to point at an app it defines.
+  const configPath=resolve(root,'applications.json');
+  const existing=await exist(configPath)?(await json<Config>(configPath)).applications.map(a=>a.id):[];
+  if(id&&existing.length&&!existing.includes(id))throw Error('applications.json already exists without '+id+'; add it there, or use another --root');
+  const appName=appId.split(/[-_]/).filter(Boolean).map(part=>part[0]!.toUpperCase()+part.slice(1)).join(' ');
+  const app:Application={id:appId,name:appName,baseUrl:'https://app.example.com/',startPath:'/',login:{mode:'session',readySelector:'nav'},scopePath:'/',settleMs:700,timeoutMs:12000,excludePaths:[],readOnlyPostPaths:[],maskSelectors:[]};
+  const w:Workflow={id:'dashboard',name:'Dashboard',applicationId:existing[0]&&!existing.includes(appId)?existing[0]:appId,viewport:{width:1920,height:1080,deviceScaleFactor:2},steps:[{action:'capture',name:'dashboard',fullPage:false}]};
   await mkdir(resolve(root,'workflows'),{recursive:true});
   for(const [path,obj] of [[resolve(root,'applications.json'),{applications:[app]}],[resolve(root,'workflows/dashboard.json'),w]] as const){if(await exist(path))console.log('Already exists:',path);else{await writeJson(path,obj);console.log('Created:',path)}}
   console.log('Edit applications.json before running.');return

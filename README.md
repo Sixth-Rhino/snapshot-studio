@@ -11,7 +11,7 @@ You need Node.js 22.18 or later (24 recommended).
 ```sh
 npm install
 npx playwright install chromium
-npm run snapshot -- --root projects/my-app init
+npm run snapshot -- --root projects/my-app init my-app
 ```
 
 `--root` is the folder that holds one app's configuration, workflows and screenshots. Without it, the current folder is used. `projects/` is ignored by Git.
@@ -25,10 +25,10 @@ Edit `projects/my-app/applications.json`:
 | `login.url` | Optional sign-in page, such as `/login` |
 | `login.readySelector` | A CSS selector matching exactly one element that appears only when signed in |
 
-`init` names the app `lure` and creates a one-screen `dashboard` workflow. Then sign in, and take your first screenshot:
+`init my-app` creates the app `my-app` (without a name it is called `app`) and a one-screen `dashboard` workflow. Then sign in, and take your first screenshot:
 
 ```sh
-npm run snapshot -- --root projects/my-app login lure
+npm run snapshot -- --root projects/my-app login my-app
 npm run snapshot -- --root projects/my-app run dashboard
 ```
 
@@ -40,7 +40,7 @@ Add `--root <folder>` to each.
 
 | Command | What it does |
 |---|---|
-| `init` | Create starter configuration |
+| `init [app]` | Create starter configuration |
 | `login <app>` | Sign in and save the session |
 | `auth-status <app>` | Check the saved session |
 | `logout <app>` | Delete the saved session (does not sign you out on the server) |
@@ -55,7 +55,7 @@ Run them as `npm run snapshot -- --root <folder> <command>`.
 ## Record a workflow
 
 ```sh
-npm run snapshot -- --root projects/my-app record lure client-tour
+npm run snapshot -- --root projects/my-app record my-app client-tour
 ```
 
 Click through your app in the browser that opens. A toolbar at the top centre has:
