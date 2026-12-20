@@ -146,6 +146,7 @@ Restart Claude Code, then type `/snapshot-studio:snapshot init` in your project.
 
 | Task | Type in Claude |
 |---|---|
+| Get started, or see what to do next | `/snapshot-studio:snapshot help` |
 | Set up an app | `/snapshot-studio:snapshot init my-app` |
 | Sign in, record | `/snapshot-studio:snapshot login my-app`, `… record my-app client-tour` |
 | List and run workflows | `/snapshot-studio:snapshot list`, `… run client-tour`, `… run-all my-app` |

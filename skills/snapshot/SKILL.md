@@ -2,7 +2,7 @@
 name: snapshot
 description: Configure, authenticate, record, validate and replay local Snapshot Studio screenshot workflows. Invoke explicitly when capturing application screens.
 disable-model-invocation: true
-argument-hint: "[init APP|list|login APP|auth-status APP|logout APP|record APP WORKFLOW|validate WORKFLOW|run WORKFLOW|run-all APP]"
+argument-hint: "[help|init APP|list|login APP|auth-status APP|logout APP|record APP WORKFLOW|validate WORKFLOW|run WORKFLOW|run-all APP]"
 ---
 # Snapshot Studio
 
@@ -27,6 +27,21 @@ Before the first command, check that node --version is 22.18 or later and that T
 cd "TOOL" && npm install --no-audit --no-fund && npx playwright install chromium
 ```
 This repeats after a plugin update. After init, suggest adding .snapshot-studio/ to the project's .gitignore: it holds application addresses, record names and screenshots.
+
+## Help
+
+With no arguments, help, or a question about how to use it, explain rather than act. This needs no setup, installation or live app. Look at DATA to see how far the user has got, say what their next step is, and give that command with their own app and workflow names. Keep it short and use this as the source:
+
+Snapshot Studio records a path through a web app once, then takes fresh screenshots whenever you run it.
+
+1. `/snapshot-studio:snapshot init my-app` creates the settings. Set the app's address (baseUrl), the page after sign-in (startPath) and something only visible when signed in (readySelector).
+2. `… login my-app` gives a terminal command. Sign in in the browser that opens, then press Enter.
+3. `… record my-app tour` gives a terminal command. Click through the app. In the toolbar: **Capture** (or Ctrl+Shift+S) marks a screen, **Hide** masks a name or area, **Done** saves.
+4. `… run tour` takes the screenshots and prints the gallery path.
+
+Later: add screens with `record … --append`, list workflows with `list`, run all of an app's with `run-all my-app`. If login has expired, run `login` again. If a run fails, the gallery shows what was on screen. Check screenshots for private information before sharing.
+
+For a standalone copy of the skill the command is /snapshot instead of /snapshot-studio:snapshot.
 
 ## Operations
 
