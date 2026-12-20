@@ -2,7 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { DEFAULT_VIEWPORT, slug, writeJson, validateWorkflow, validateApp, type Application,type Workflow } from './model.ts';
-import { openApp, clicked, assertPage, settle, safeURL,normalizeRoute } from './browser.ts';
+import { openApp, navigate, assertPage, settle, safeURL,normalizeRoute } from './browser.ts';
 import type { Page, BrowserContext } from 'playwright';
 
 const esc=(s:unknown)=>String(s??'').replace(/[&<>"']/g,c=>(({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'} as Record<string,string>)[c]!));
@@ -78,9 +78,7 @@ export async function runWorkflow(root:string,app:Application,workflow:Workflow,
   for(const [i,step] of workflow.steps.entries()){
    const entry:any={index:i+1,action:step.action,status:'ok'};
    try{
-    if(step.action==='goto'){const url=safeURL(app,step.path,page.url());if(!url)throw Error('Excluded route');await page.goto(url);await settle(page,app);await assertPage(page,app)}
-    else if(step.action==='click')await clicked(page,step.target,app);
-    else if(step.action==='wait'){if(step.selector)await page.locator(step.selector).waitFor({state:step.state||'visible'});if(step.ms)await page.waitForTimeout(step.ms)}
+    if(step.action==='goto'||step.action==='click'||step.action==='wait')await navigate(page,app,step);
     else if(step.action==='capture'){if(!options.only||options.only===step.name)await capture(page,step.name,step.fullPage??true,step.masks);else entry.status='skipped'}
     else if(step.action==='discover'){if(!options.only)await discover(context,page,step);else entry.status='skipped'}
    }catch(e){entry.status='failed';entry.error=String((e as Error).message).slice(0,500);console.error('Step',i+1,entry.error);entry.screenshot=await failureShot(page,i+1,step.action==='capture'?step.masks:[])}

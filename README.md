@@ -44,7 +44,7 @@ Add `--root <folder>` to each.
 | `login <app>` | Sign in and save the session |
 | `auth-status <app>` | Check the saved session |
 | `logout <app>` | Delete the saved session (does not sign you out on the server) |
-| `record <app> <workflow> [--replace]` | Record a workflow |
+| `record <app> <workflow> [--append\|--replace]` | Record a workflow, add to it, or record it again |
 | `list` | List workflows |
 | `validate <workflow>` | Check a workflow file |
 | `run <workflow> [--only <capture>] [--headed\|--headless]` | Take screenshots |
@@ -69,6 +69,8 @@ The terminal also accepts `capture [name]`, `wait <milliseconds>`, `done` and `d
 Only clicks are recorded: not typing, keyboard navigation, address-bar actions, drag-and-drop or anything inside iframes. Clicks in forms and on destructive-looking labels are blocked.
 
 Table rows are found by name (`containsText`), so reordering and changing counts or dates don't break replay. Other clicks expect the same label (`expectedText`); remove it from the JSON if the label changes often. Add `goto` or `wait` steps by hand where needed. Workflows can contain record names, so review them before sharing.
+
+To add screens later, run the same command with `--append`. It replays the existing steps, then records from where they end and adds the new steps. It can't insert steps in the middle; edit the JSON for that.
 
 ## Workflow options
 

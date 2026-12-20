@@ -1,6 +1,6 @@
 import { chromium, type BrowserContext,type Page } from 'playwright';
 import { createInterface } from 'node:readline/promises';
-import {DEFAULT_VIEWPORT,validateApp,loginHint,type Application,type Target} from './model.ts';
+import {DEFAULT_VIEWPORT,validateApp,loginHint,type Application,type Step,type Target} from './model.ts';
 import {loadSession,saveSession} from './auth-store.ts';
 
 const RISKY=/\b(delete|destroy|remove|archive|revoke|refund|publish|unpublish|send|submit|save|purchase|checkout|pay|cancel|confirm|invite|upload|import|export|logout|log out|sign out|disable|enable|reset|approve|reject|deactivate|create|add|update|edit)\b/i;
@@ -137,4 +137,10 @@ export async function clicked(page:Page,target:Target,app:Application){
  if(details.form||details.disabled||details.type==='submit'||!safeLabel(details.label)||(details.href&&!safeURL(app,details.href,page.url())))throw Error('Click excluded by safety rules');
  if(target.expectedText!==undefined&&clean(details.label)!==clean(target.expectedText))throw Error('Click label changed; update workflow');
  await loc.click();await settle(page,app);await assertPage(page,app);
+}
+// Perform a step that moves through the app (goto, click or wait).
+export async function navigate(page:Page,app:Application,step:Step){
+ if(step.action==='goto'){const url=safeURL(app,step.path,page.url());if(!url)throw Error('Excluded route');await page.goto(url);await settle(page,app);await assertPage(page,app)}
+ else if(step.action==='click')await clicked(page,step.target,app);
+ else if(step.action==='wait'){if(step.selector)await page.locator(step.selector).waitFor({state:step.state||'visible'});if(step.ms)await page.waitForTimeout(step.ms)}
 }

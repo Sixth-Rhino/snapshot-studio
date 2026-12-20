@@ -34,7 +34,7 @@ This repeats after a plugin update. After init, suggest adding .snapshot-studio/
 - login APP: give the user the full node command, with TOOL and DATA filled in, to run in their own local interactive terminal. The browser opens for direct sign-in and MFA. Never ask for credentials in chat.
 - auth-status APP: check the stored session in headless Chromium without reading credentials into Claude.
 - logout APP: remove the stored local session only when explicitly requested; this does not sign the user out of the website.
-- record APP WORKFLOW: give the user the full node command in the same way. They capture with the toolbar button or Ctrl+Shift+S in the browser, then press Done.
+- record APP WORKFLOW: give the user the full node command in the same way (add --append to add screens to the end of an existing workflow). They capture with the toolbar button or Ctrl+Shift+S in the browser, then press Done.
 - list / validate WORKFLOW: inspect workflow metadata, not secrets.
 - run WORKFLOW [--only CAPTURE] / run-all APP: replay saved workflows in headless mode for session authentication. If login is missing or expired, tell the user to run login APP locally, then retry only after they have logged in.
 

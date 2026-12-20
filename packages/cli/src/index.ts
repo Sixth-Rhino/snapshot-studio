@@ -10,13 +10,13 @@ const help=`Snapshot Studio
   npm run snapshot -- login <app-id>
   npm run snapshot -- auth-status <app-id>
   npm run snapshot -- logout <app-id>
-  npm run snapshot -- record <app-id> <workflow-id> [--replace]
+  npm run snapshot -- record <app-id> <workflow-id> [--append|--replace]
   npm run snapshot -- validate <workflow-id>
   npm run snapshot -- run <workflow-id> [--headless|--headed] [--only <capture-name>]
   npm run snapshot -- run-all <app-id> [--headless|--headed]
 Options: --root <directory> (default current directory), --help
 `;
-const {positionals,values}=parseArgs({args:process.argv.slice(2),allowPositionals:true,options:{root:{type:'string'},headless:{type:'boolean'},headed:{type:'boolean'},replace:{type:'boolean'},only:{type:'string'},help:{type:'boolean',short:'h'}}});
+const {positionals,values}=parseArgs({args:process.argv.slice(2),allowPositionals:true,options:{root:{type:'string'},headless:{type:'boolean'},headed:{type:'boolean'},replace:{type:'boolean'},append:{type:'boolean'},only:{type:'string'},help:{type:'boolean',short:'h'}}});
 const root=resolve(values.root||process.cwd());
 try{process.loadEnvFile(resolve(root,'.env'))}catch(e){if((e as NodeJS.ErrnoException).code!=='ENOENT')throw e}
 if(values.headless&&values.headed)throw Error('Use either --headless or --headed, not both');
@@ -47,7 +47,7 @@ async function main(){
   if(cmd==='auth-status'){await sessionStatus(root,app);console.log('Authenticated session verified for',id);return}
   console.log(await removeSession(root,app)?'Local authentication removed':'No saved local authentication',id);return
  }
- if(cmd==='record'){if(!id||!workflowId)throw Error('Usage: record <app-id> <workflow-id>');const app=await getApp(root,id);if(new URL(app.baseUrl).hostname==='app.example.com')throw Error('Set your real URL in applications.json');await recordWorkflow(root,app,workflowId,!!values.replace);return}
+ if(cmd==='record'){if(!id||!workflowId)throw Error('Usage: record <app-id> <workflow-id>');const app=await getApp(root,id);if(new URL(app.baseUrl).hostname==='app.example.com')throw Error('Set your real URL in applications.json');await recordWorkflow(root,app,workflowId,!!values.replace,undefined,!!values.append);return}
  if(cmd==='validate'){const w=await getWorkflow(root,id);await getApp(root,w.applicationId);console.log('Valid:',w.id);return}
  if(cmd==='run'){
   const w=await getWorkflow(root,id), app=await getApp(root,w.applicationId);

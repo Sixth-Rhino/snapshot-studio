@@ -3,8 +3,8 @@ import { createInterface } from 'node:readline/promises';
 import { resolve } from 'node:path';
 import { access } from 'node:fs/promises';
 import { installRecorder } from './recorder-toolbar.ts';
-import { openApp, safeLabel, safeURL, assertPage,settle } from './browser.ts';
-import { assertId, DEFAULT_VIEWPORT, slug, writeJson, validateWorkflow, validateApp, type Application,type Workflow,type Target } from './model.ts';
+import { openApp, safeLabel, safeURL, assertPage,settle,navigate } from './browser.ts';
+import { assertId, DEFAULT_VIEWPORT, slug, writeJson, getWorkflow, validateWorkflow, validateApp, type Application,type Workflow,type Target } from './model.ts';
 
 // Name a capture after what is on screen: an open dialog or the page heading, plus any selected tab.
 async function pageName(page:Page){
@@ -17,11 +17,14 @@ async function pageName(page:Page){
 }
 // A programmatic driver can operate a browser and supply the same commands as the terminal.
 export type RecordingDriver = {question:(prompt:string,page:Page)=>Promise<string>;headless?:boolean};
-export async function recordWorkflow(root:string,app:Application,id:string,replace=false,driver?:RecordingDriver){
+export async function recordWorkflow(root:string,app:Application,id:string,replace=false,driver?:RecordingDriver,append=false){
  validateApp(app);assertId(id);const path=resolve(root,'workflows',id+'.json');
- if(!replace){try{await access(path);throw Error('Workflow already exists; use a new ID or --replace')}catch(e){if((e as NodeJS.ErrnoException).code!=='ENOENT')throw e}}
- const w:Workflow={id,name:id.replace(/-/g,' '),applicationId:app.id,viewport:{...DEFAULT_VIEWPORT},steps:[]};
- const session=await openApp(app,w.viewport,driver?.headless??false,root);const {context,page}=session;
+ if(append&&replace)throw Error('Use either --append or --replace');
+ const existing=append?await getWorkflow(root,id):undefined;
+ if(existing&&existing.applicationId!==app.id)throw Error('Workflow '+id+' belongs to '+existing.applicationId);
+ if(!replace&&!append){try{await access(path);throw Error('Workflow already exists; use a new ID, --append or --replace')}catch(e){if((e as NodeJS.ErrnoException).code!=='ENOENT')throw e}}
+ const w:Workflow=existing??{id,name:id.replace(/-/g,' '),applicationId:app.id,viewport:{...DEFAULT_VIEWPORT},steps:[]};
+ const session=await openApp(app,w.viewport??DEFAULT_VIEWPORT,driver?.headless??false,root);const {context,page}=session;
  const rl=driver?undefined:createInterface({input:process.stdin,output:process.stdout});
  let active=true;
  let finish:(command:string)=>void=()=>{};
@@ -59,6 +62,11 @@ export async function recordWorkflow(root:string,app:Application,id:string,repla
    if(!captured())return 'Capture a screen first';
    finish('done');return 'Saving';
   });
+  // Bring the browser to where the recording ended. Nothing is saved if that is no longer possible.
+  if(existing){
+   console.log('Replaying',w.steps.length,'existing steps…');
+   for(const [i,step] of w.steps.entries()){try{await navigate(page,app,step)}catch(e){throw Error('Cannot append: existing step '+(i+1)+' failed ('+(e as Error).message.split('\n')[0]+'). The workflow is unchanged.')}}
+  }
   await context.addInitScript(installRecorder);
   await page.evaluate(installRecorder);
   context.on('page',p=>{if(p!==page)p.close().catch(()=>{})});
