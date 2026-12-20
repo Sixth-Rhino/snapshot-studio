@@ -1,6 +1,7 @@
 import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 
 export type Target = {css:string; index?:number; expectedText?:string; containsText?:string};
 export type Step =
@@ -20,6 +21,8 @@ export const DEFAULT_VIEWPORT={width:1920,height:1080,deviceScaleFactor:1};
 export const slug = (s:string) => s.toLowerCase().trim().replace(/[^a-z0-9_-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,100) || 'capture';
 export const validId = (s:unknown):s is string => typeof s==='string' && /^[a-z0-9][a-z0-9_-]{0,79}$/.test(s);
 export function assertId(s:unknown) {if(!validId(s))throw Error('IDs must be lowercase letters, numbers, underscores or hyphens.');}
+// The full command, so it can be pasted as is from any folder, for a checkout or an installed plugin.
+export const loginHint=(root:string,id:string)=>'run: node "'+fileURLToPath(new URL('../../cli/src/index.ts',import.meta.url))+'" --root "'+resolve(root)+'" login '+id;
 export async function json<T>(path:string):Promise<T>{return JSON.parse(await readFile(path,'utf8'))}
 export async function writeJson(path:string,value:unknown){await mkdir(dirname(path),{recursive:true});const tmp=path+'.'+randomUUID()+'.tmp';await writeFile(tmp,JSON.stringify(value,null,2)+'\n');await rename(tmp,path)}
 const str=(value:unknown,label:string)=>{if(typeof value!=='string'||!value.trim())throw Error(label+' must be a nonempty string')};
