@@ -25,3 +25,15 @@ test('a recorded table row is found by name after the list is reordered and its 
   assert.equal(result.manifest.status,'complete');assert(result.manifest.captures[0].url.endsWith('/clients/12'));
  }finally{delete process.env.SNAPSHOT_FIXTURE_USER;delete process.env.SNAPSHOT_FIXTURE_PASSWORD;await f.close();await rm(root,{recursive:true,force:true})}
 });
+
+test('replay stops rather than guess when a row name is missing or matches twice',async()=>{
+ const f=await startFixture(),root=await mkdtemp(join(tmpdir(),'snapshot-rows-'));
+ process.env.SNAPSHOT_FIXTURE_USER=f.user;process.env.SNAPSHOT_FIXTURE_PASSWORD=f.password;
+ try{
+  const app={...f.app,startPath:'/list',timeoutMs:600};
+  for(const [name,message] of [['Nobody',/not found/],['slug',/ambiguous/]] as const){
+   const result=await runWorkflow(root,app,{id:'rows',name:'Rows',applicationId:app.id,steps:[{action:'click',target:{css:'tbody > tr',containsText:name}},{action:'capture',name:'client'}]},{headless:true});
+   assert.equal(result.manifest.status,'partial');assert.match(result.manifest.steps[0].error,message);assert.equal(result.manifest.captures.length,0);
+  }
+ }finally{delete process.env.SNAPSHOT_FIXTURE_USER;delete process.env.SNAPSHOT_FIXTURE_PASSWORD;await f.close();await rm(root,{recursive:true,force:true})}
+});
