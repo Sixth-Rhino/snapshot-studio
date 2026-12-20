@@ -61,6 +61,7 @@ npm run snapshot -- --root projects/my-app record my-app client-tour
 Click through your app in the browser that opens. A toolbar at the top centre has:
 
 - **Capture** (or **Ctrl+Shift+S**, useful while a dialog is open): mark this screen. The name comes from the dialog or page heading, plus any selected tab.
+- **Hide**: then click a name, figure or area to mask it in screenshots. A short name is masked wherever it appears; anything else is masked where it is.
 - **Done**: save the workflow.
 
 The terminal also accepts `capture [name]`, `wait <milliseconds>`, `done` and `discard`. A workflow needs at least one capture. Screenshots are taken when you **run** it, so the toolbar never appears in them.
@@ -72,8 +73,8 @@ Table rows are found by name (`containsText`), so reordering and changing counts
 ## Workflow options
 
 - **Screen size:** `viewport` sets `width`, `height` and `deviceScaleFactor`. Recordings start at 1920×1080, scale 1.
-- **Page length:** captures include the whole page. Set `fullPage: false` for the visible area only. Content that scrolls inside its own panel needs a taller viewport.
-- **Hiding sensitive content:** use `maskSelectors` on the app, or `masks` on a capture.
+- **Page length:** captures include the whole page, including large panels that scroll on their own (up to 8000 pixels tall). Set `fullPage: false` for the visible area only.
+- **Hiding sensitive content:** the Hide button saves `maskText` and `maskSelectors` in the workflow. `maskSelectors` on the app covers every workflow, and `masks` covers one capture. Masks apply to images only, not to capture names, addresses or the workflow file, so check screenshots before sharing.
 - **Discovery:** follow the visible links from a screen and capture each page. It won't find tabs or dialogs.
 
 ```json

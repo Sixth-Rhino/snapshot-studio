@@ -10,7 +10,7 @@ export type Step =
   | {action:'wait'; selector?:string; state?:'visible'|'hidden'|'attached'|'detached'; ms?:number}
   | {action:'capture'; name:string; fullPage?:boolean; masks?:string[]}
   | {action:'discover'; name:string; selector?:string; maxDepth?:number; maxPages?:number; sampleRecords?:boolean};
-export type Workflow = {id:string;name:string;applicationId:string;viewport?:{width:number;height:number;deviceScaleFactor?:number};steps:Step[]};
+export type Workflow = {id:string;name:string;applicationId:string;viewport?:{width:number;height:number;deviceScaleFactor?:number};steps:Step[];maskSelectors?:string[];maskText?:string[]};
 export type Application = {
   id:string; name:string; baseUrl:string; startPath?:string;
   login:{mode:'session'|'manual'|'credentials'|'none'; url?:string; usernameEnv?:string; passwordEnv?:string; usernameSelector?:string; passwordSelector?:string; submitSelector?:string; readySelector?:string; sessionRefreshUrls?:string[]};
@@ -49,6 +49,7 @@ export function validateWorkflow(w:Workflow){
   assertId(w.id);assertId(w.applicationId);str(w.name,'Workflow name');
   if(w.viewport){integer(w.viewport.width,320,7680,'Viewport width');integer(w.viewport.height,240,4320,'Viewport height');if(w.viewport.deviceScaleFactor!==undefined&&(!Number.isFinite(w.viewport.deviceScaleFactor)||w.viewport.deviceScaleFactor<1||w.viewport.deviceScaleFactor>3))throw Error('deviceScaleFactor must be 1–3');}
   if(!Array.isArray(w.steps)||!w.steps.length)throw Error('Workflow requires steps');
+  for(const key of ['maskSelectors','maskText'] as const){const list=w[key];if(list!==undefined){if(!Array.isArray(list))throw Error(key+' must be a list');for(const value of list)str(value,key+' entry')}}
   const names=new Set<string>();
   for(const [i,s] of w.steps.entries()){
     try{

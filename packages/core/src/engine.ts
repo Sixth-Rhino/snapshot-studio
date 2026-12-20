@@ -12,6 +12,25 @@ export async function gallery(dir:string,m:any){
  await writeFile(join(dir,'index.html'),`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(m.workflowName)} — Snapshot Studio</title><style>
  *{box-sizing:border-box}body{margin:0;background:#f4f6fa;color:#172236;font:15px system-ui,sans-serif}header{background:#fff;border-bottom:1px solid #dce2ea;padding:22px max(24px,calc((100vw - 1440px)/2));position:sticky;top:0;z-index:1}h1{font-size:23px;margin:0}p{margin:6px 0;color:#57667e;overflow-wrap:anywhere}input{font:inherit;padding:9px 12px;border:1px solid #c5cedb;border-radius:6px;width:min(100%,440px);margin-top:12px}a{color:#215ec1}main{max-width:1440px;margin:auto;padding:24px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:20px}article{background:#fff;border:1px solid #dce2ea;border-radius:10px;overflow:hidden}article[hidden]{display:none}article>a{display:block;height:220px;background:#e9edf4;overflow:hidden}img{width:100%;height:100%;object-fit:contain;object-position:top}article div{padding:14px}h2{font-size:16px;margin:0}details{margin-top:24px}</style><header><h1>${esc(m.workflowName)}</h1><p>${m.captures.length} screenshots · ${esc(m.status)} · ${esc(m.startedAt)}</p><input placeholder="Filter captures…" aria-label="Filter captures" type="search" id="q"> <a href="manifest.json">Manifest</a></header><main><div class="grid">${cards}</div><details><summary>Failed steps</summary><ul>${failures}</ul></details></main><script>document.getElementById('q').oninput=e=>{for(const el of document.querySelectorAll('article'))el.hidden=!el.dataset.label.includes(e.target.value.toLowerCase())}</script></html>`);
 }
+// Apps often scroll inside a panel, which a full-page screenshot cuts off. Make the window taller until
+// the large scrolling panels fit, then put it back.
+async function expandPanels(page:Page){
+ const original=page.viewportSize();
+ if(!original)return async()=>{};
+ let height=original.height;
+ for(let pass=0;pass<3;pass++){
+  const hidden=await page.evaluate(()=>Math.max(0,...Array.from(document.querySelectorAll<HTMLElement>('body *'),el=>
+   el.scrollHeight-el.clientHeight>4&&el.clientHeight>=innerHeight*0.5&&el.clientWidth>=innerWidth*0.4&&/(auto|scroll)/.test(getComputedStyle(el).overflowY)?el.scrollHeight-el.clientHeight:0)));
+  const next=Math.min(height+hidden,MAX_CAPTURE_HEIGHT);
+  if(next<=height)break;
+  height=next;
+  await page.setViewportSize({width:original.width,height});
+  await page.waitForTimeout(250);
+ }
+ return async()=>{if(height!==original.height)await page.setViewportSize(original)};
+}
+// Stops endlessly loading lists from growing without limit.
+const MAX_CAPTURE_HEIGHT=8000;
 export async function runWorkflow(root:string,app:Application,workflow:Workflow,options:{headless?:boolean;only?:string}={}){
  validateApp(app);
  validateWorkflow(workflow);
@@ -26,7 +45,8 @@ export async function runWorkflow(root:string,app:Application,workflow:Workflow,
  async function capture(page:Page,name:string,fullPage=true,extraMasks:string[]=[]){
   await assertPage(page,app);
   const number=String(m.captures.length+1).padStart(3,'0'),file=number+'-'+slug(name)+'.png';
-  await page.screenshot({path:join(dir,file),fullPage,animations:'disabled',mask:[...(app.maskSelectors||[]),...extraMasks].map(s=>page.locator(s)),timeout:app.timeoutMs??12000});
+  const restore=fullPage?await expandPanels(page):async()=>{};
+  try{await page.screenshot({path:join(dir,file),fullPage,animations:'disabled',mask:[...[...(app.maskSelectors||[]),...(workflow.maskSelectors||[]),...extraMasks].map(s=>page.locator(s)),...(workflow.maskText||[]).map(t=>page.getByText(t))],timeout:app.timeoutMs??12000});}finally{await restore()}
   m.captures.push({name,file,url:page.url(),title:await page.title(),capturedAt:new Date().toISOString(),fullPage});
   console.log('Captured',file);
  }

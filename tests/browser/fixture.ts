@@ -35,6 +35,9 @@ export async function startFixture(){
    const rows=list.changed?[row('Acme Two','new',7),row('Other','9 days ago',99),row('Acme','5 days ago',12)]:[row('Acme','4 days ago',12),row('Other','1 day ago',99)];
    content='<table><tbody>'+rows.join('')+'</tbody></table>';
   }
+  else if(path==='/panel'){
+   html('Panel','<style>body{margin:0;padding:0;overflow:hidden}</style><div style="display:flex;flex-direction:column;height:100vh"><header style="height:50px">Head</header><main style="flex:1;overflow-y:auto"><p><span>Secret Client</span></p><p><span id="total">42</span></p><div style="height:1500px"></div><p>End of panel</p></main></div>');return;
+  }
   else if(path==='/clients')content='<h1>Clients</h1><a data-testid="client-row" href="/clients/12">Acme</a><a data-testid="client-row" href="/clients/99">Other</a><a hidden href="/hidden">Hidden</a>';
   else if(/^\/clients\/\d+$/.test(path))content='<h1>Client overview</h1><a data-testid="campaign-row" href="'+path+'/campaigns/43">Summer campaign</a>';
   else if(path.endsWith('/builder'))content='<h1>Page Builder</h1><p>Builder configuration</p>';
