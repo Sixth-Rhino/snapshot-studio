@@ -65,7 +65,7 @@ export async function runWorkflow(root:string,app:Application,workflow:Workflow,
   }
   m.status=m.steps.some((s:any)=>s.status==='failed')?'partial':'complete';
  }catch(e){m.status='failed';m.steps.push({index:0,action:'session',status:'failed',error:String((e as Error).message).slice(0,500)});console.error('Run failed:',(e as Error).message)}
- finally{m.finishedAt=new Date().toISOString();if(session){m.blockedRequests=session.blocked();await session.browser.close()}await persist()}
+ finally{m.finishedAt=new Date().toISOString();if(session){m.blockedRequests=session.blocked();await session.close()}await persist()}
  console.log('Gallery:',join(dir,'index.html'),'—',m.status);
  return {dir,manifest:m};
 }

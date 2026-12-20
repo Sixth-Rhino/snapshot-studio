@@ -1,0 +1,14 @@
+{
+  "name": "sixth-rhino",
+  "owner": {
+    "name": "Sixth Rhino"
+  },
+  "description": "Sixth Rhino Claude Code plugins",
+  "plugins": [
+    {
+      "name": "snapshot-studio",
+      "source": "./",
+      "description": "Locally record and replay authenticated web application screenshot workflows."
+    }
+  ]
+}

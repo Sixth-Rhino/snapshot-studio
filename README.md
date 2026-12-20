@@ -1,4 +1,4 @@
-# Snapshot Studio 0.3
+# Snapshot Studio 0.4
 
 Repeatable authenticated screenshots of web applications. Local only, TypeScript + Playwright, JSON workflows/manifests, no database or AI API. This release includes the engine, terminal CLI, browser-assisted recorder, reusable sessions and local Claude Code plugin; there is no graphical management interface.
 
@@ -18,9 +18,9 @@ Edit applications.json, set your actual app's baseUrl and startPath, and use a r
 ```sh
 npm run snapshot -- record lure campaign-management
 ```
-Navigate in Chromium. The terminal logs clicks. When you reach a screen, enter `capture campaign-overview` in the terminal. Continue navigating and mark further captures, including tabs and dialogs. `wait 1500` adds a delay to the replay; `done` saves the JSON, `discard` saves nothing. The recorder marks screenshots; the **run** creates them. To overwrite an existing definition explicitly use --replace.
+Navigate in Chromium. While recording, a toolbar at the top centre has **Capture** and **Done** buttons, and **Ctrl+Shift+S** also captures (use it when a dialog is open). Captures are named from the dialog or page heading and selected tab. The toolbar never appears in screenshots, which are taken during replay. The terminal commands still work. The terminal logs clicks. When you reach a screen, enter `capture campaign-overview` in the terminal. Continue navigating and mark further captures, including tabs and dialogs. `wait 1500` adds a delay to the replay; `done` saves the JSON, `discard` saves nothing. The recorder marks screenshots; the **run** creates them. To overwrite an existing definition explicitly use --replace.
 
-The recorder captures clicks (prefer data-testid attributes, IDs and links) but not typed values, keyboard navigation, address bar actions, drag-and-drop, cross-origin or iframe UI. Review the JSON: remove expectedText and use a selector/index for dynamic representative client or campaign selection; add explicit goto/wait steps where necessary. Some custom widgets may need manually authored selectors. The recorder's labels can include internal record names; review before sharing.
+The recorder captures clicks (prefer data-testid attributes, IDs and links) but not typed values, keyboard navigation, address bar actions, drag-and-drop, cross-origin or iframe UI. Table rows are recorded by name (`containsText`: one line or cell of the row must read exactly this), so reordering and changing counts or dates do not break replay. Review the JSON: remove expectedText and use a selector/index for dynamic representative client or campaign selection; add explicit goto/wait steps where necessary. Some custom widgets may need manually authored selectors. The recorder's labels can include internal record names; review before sharing.
 
 ## Replay
 ```sh
@@ -65,7 +65,7 @@ From the Snapshot Studio project root:
 mkdir -p .claude/skills
 cp -R skills/snapshot .claude/skills/snapshot
 ```
-Open Claude Code in the project, then explicitly invoke /snapshot list, /snapshot run WORKFLOW or /snapshot record APP WORKFLOW. The skill calls the same CLI; no MCP or API key is required. For manual login and recording, Claude should give the user the interactive command rather than attempting to handle their credentials. Alternatively, load the bundled local plugin described below. The source package is not published or registered in a marketplace.
+Open Claude Code in the project, then explicitly invoke /snapshot list, /snapshot run WORKFLOW or /snapshot record APP WORKFLOW. The skill calls the same CLI; no MCP or API key is required. For manual login and recording, Claude should give the user the interactive command rather than attempting to handle their credentials. Alternatively, load the bundled local plugin described below.
 
 ## Safety and limitations
 Use a read-only account on staging/demo data. After login browser routes block mutation HTTP methods and new WebSockets, constrain navigation to the application scope, and exclude destructive labels/URLs and forms. This is **best effort, not a security boundary**: GET endpoints, pre-existing connections, navigation redirects, and local UI interactions may still change state. The recorder blocks common destructive clicks, but normal manual actions can affect the application. Never use production admin credentials. A read-only POST allowlist is supported only for audited same-origin exact paths (not mixed GraphQL endpoints). Dynamic builder screens relying on blocked endpoints may not fully render.
@@ -106,14 +106,29 @@ The login command opens a visible browser, you sign in directly (including MFA),
 
 Sessions use Playwright cookies, local storage and IndexedDB for the application's origin, with compatible parent-domain cookies; unrelated origin state is discarded. State is stored under ~/.snapshot-studio/auth/<project-hash>/<app-id>.json, outside the app repository. SNAPSHOT_HOME can override the private storage root. On Unix, directories and files are restricted to owner-only permissions; files are **not encrypted** and should be treated as credentials. Windows relies on user filesystem ACLs. The app must support reusable browser state; SSO flows requiring IdP cookies, sessionStorage, device-bound authentication or state outside the app origin may require another login. Existing request safeguards can block token-refresh POSTs; do not enable write endpoints to workaround this.
 
-## Load as a local Claude Code plugin
+### Short-lived sessions
 
-This repository includes .claude-plugin/plugin.json and the bundled snapshot skill. Install dependencies in the checkout, then start Claude Code with the plugin directory:
-```sh
-cd /path/to/snapshot-studio
-npm install
-npx playwright install chromium
-claude --plugin-dir /path/to/snapshot-studio
+Some sign-in systems (Clerk and other token-based providers) expire the session quickly and renew it with a request that replay would otherwise block. List those renewal addresses in the application's login settings; `*` stands for exactly one path segment:
+```json
+"sessionRefreshUrls": [
+  "https://clerk.example.com/v1/client/handshake",
+  "https://clerk.example.com/v1/client/sessions/*/touch",
+  "https://clerk.example.com/v1/client/sessions/*/tokens",
+  "https://clerk.example.com/v1/client/sessions/*/tokens/*"
+]
 ```
+Snapshot Studio lets through only POST requests and GET page navigations to those addresses, and keeps their hosts' cookies with the saved session. List renewal endpoints only, never endpoints that change data. Run login again after changing this setting.
 
-Invoke /snapshot-studio:snapshot init or /snapshot-studio:snapshot run campaign-management. The skill keeps user data separate from the plugin checkout via --root. When called from a target project's Claude session, use a dedicated .snapshot-studio configuration directory there; review and ignore screenshots and manifests before committing application changes. Interactive login and recording are run by the user in a terminal. This is a source-based local plugin; marketplace publishing and dependency bootstrap for installed copies remain future work.
+For all session-mode apps, renewed cookies are saved after a verified run, recording or status check; a signed-out page never replaces the saved session. A saved session that can be renewed is a longer-lived credential, so protect it accordingly.
+
+## Install as a Claude Code plugin
+
+In Claude Code (Node.js 22.18+ and read access to this repository required):
+```
+/plugin marketplace add Sixth-Rhino/snapshot-studio
+/plugin install snapshot-studio@sixth-rhino
+```
+Restart Claude Code, then type /snapshot-studio:snapshot init in the project you want to capture. On first use the skill asks before installing Playwright and Chromium. Each application's configuration, workflows and screenshots live in .snapshot-studio/<app>/ in your project; add .snapshot-studio/ to its .gitignore. Saved logins are tied to that folder's path, so log in again if you move it. For login and recording the skill gives you a command to run in your own terminal. Releases reach installed copies when the version in .claude-plugin/plugin.json changes.
+
+To try a local checkout without installing: claude --plugin-dir /path/to/snapshot-studio
+

@@ -29,6 +29,23 @@ async function verifySessionPage(page:Page,app:Application){
   await page.locator(app.login.readySelector).waitFor({state:'visible'});
  }catch{throw Error('Authentication is missing or expired; run snapshot login '+app.id)}
 }
+// Some sign-in systems use short-lived tokens. Let through only the renewal URLs the application lists.
+export function sessionRefresh(app:Application,verb:string,u:URL,navigation:boolean){
+ if(verb!==(navigation?'GET':'POST')||u.searchParams.has('_method'))return false;
+ const actual=u.pathname.split('/');
+ return (app.login.sessionRefreshUrls||[]).some(value=>{
+  const allowed=new URL(value),parts=allowed.pathname.split('/');
+  return u.origin===allowed.origin&&parts.length===actual.length&&parts.every((part,i)=>part==='*'?!!actual[i]:part===actual[i]);
+ });
+}
+// Keep renewed cookies, but never replace a saved session with a signed-out one.
+async function keepRenewedSession(root:string,app:Application,context:BrowserContext,page:Page){
+ if(app.login.mode!=='session')return;
+ try{
+  await assertPage(page,app);
+  if(await page.locator(app.login.readySelector!).isVisible())await saveSession(root,app,await context.storageState({indexedDB:true}));
+ }catch{}
+}
 async function installGuards(context:BrowserContext,app:Application){
  let blocked=0;
  await context.route('**/*',async route=>{
@@ -36,6 +53,7 @@ async function installGuards(context:BrowserContext,app:Application){
    try{u=new URL(req.url())}catch{blocked++;await route.abort();return}
    const verb=req.method().toUpperCase();
    const audited=verb==='POST'&&u.origin===new URL(app.baseUrl).origin&&app.readOnlyPostPaths?.includes(u.pathname);
+   if(sessionRefresh(app,verb,u,req.isNavigationRequest())){await route.continue();return}
    if((!['GET','HEAD','OPTIONS'].includes(verb)&&!audited)||(req.isNavigationRequest()&&!safeURL(app,u.href))){blocked++;await route.abort()}else await route.continue();
  });
  await context.routeWebSocket('**/*',ws=>ws.close());
@@ -87,18 +105,32 @@ export async function openApp(app:Application,viewport:any,headless:boolean,root
    await page.goto(start);await settle(page,app);
    if(app.login.mode==='session')await verifySessionPage(page,app);else await assertPage(page,app);
   }catch(e){if(app.login.mode==='session')throw Error('Cannot verify saved login; run snapshot login '+app.id);throw e}
-  return {browser,context,page,blocked};
+  const sessionRoot=root??process.cwd();
+  await keepRenewedSession(sessionRoot,app,context,page);
+  const close=async()=>{try{await keepRenewedSession(sessionRoot,app,context,page)}finally{await browser.close()}};
+  return {browser,context,page,blocked,close};
  }catch(e){await browser.close();throw e}
 }
 export async function sessionStatus(root:string,app:Application,viewport=DEFAULT_VIEWPORT){
  if(app.login.mode!=='session')throw Error('Set login.mode to session');
  const session=await openApp(app,viewport,true,root);
- await session.browser.close();
+ await session.close();
  return true;
 }
+// Find the one element (such as a table row) that has a line or cell reading exactly this, wherever it now sits.
+async function byText(page:Page,css:string,text:string,timeout:number){
+ const all=page.locator(css),until=Date.now()+timeout;
+ for(;;){
+  const found=await all.evaluateAll((els,want)=>els.flatMap((el,i)=>(el as HTMLElement).innerText.split(/[\n\t]/).some(line=>line.replace(/\s+/g,' ').trim()===want)?[i]:[]),clean(text));
+  if(found.length===1)return all.nth(found[0]!);
+  if(found.length>1)throw Error('Click target is ambiguous; more than one match for '+text);
+  if(Date.now()>until)throw Error('Click target not found: '+text);
+  await page.waitForTimeout(100);
+ }
+}
 export async function clicked(page:Page,target:Target,app:Application){
- let loc=page.locator(target.css);
- if(target.index!==undefined)loc=loc.nth(target.index);
+ let loc=target.containsText!==undefined?await byText(page,target.css,target.containsText,app.timeoutMs??12000):page.locator(target.css);
+ if(target.containsText===undefined&&target.index!==undefined)loc=loc.nth(target.index);
  await loc.waitFor({state:'visible'});
  if(await loc.count()!==1)throw Error('Click target is ambiguous; specify index or a unique selector');
  const details=await loc.evaluate(el=>({label:(el.getAttribute('aria-label')||(el as HTMLElement).innerText||el.getAttribute('title')||'').replace(/\s+/g,' ').trim(),form:!!el.closest('form'),href:el.closest('a[href]')?.getAttribute('href'),disabled:el.matches('[disabled],[aria-disabled=true]'),type:el.getAttribute('type')}));

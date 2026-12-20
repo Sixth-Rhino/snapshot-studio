@@ -20,9 +20,10 @@ async function safeDirectories(root:string,create:boolean){
  const base=authBase();await safeDirectory(base,create);await safeDirectory(join(base,'auth'),create);await safeDirectory(join(base,'auth',projectKey(root)),create);
 }
 export function scopedState(app:Application,state:BrowserState):BrowserState{
- const u=new URL(app.baseUrl),hostname=u.hostname.toLowerCase();
+ const u=new URL(app.baseUrl);
+ const hosts=[u.hostname.toLowerCase(),...(app.login.sessionRefreshUrls||[]).map(url=>new URL(url).hostname)];
  return {
-  cookies:state.cookies.filter(c=>{const domain=c.domain.toLowerCase();const stripped=domain.replace(/^\./,'');return hostname===stripped||(domain.startsWith('.')&&hostname.endsWith('.'+stripped))}),
+  cookies:state.cookies.filter(c=>{const domain=c.domain.toLowerCase();const stripped=domain.replace(/^\./,'');return hosts.some(hostname=>hostname===stripped||(domain.startsWith('.')&&hostname.endsWith('.'+stripped)))}),
   origins:state.origins.filter(o=>o.origin===u.origin)
  };
 }

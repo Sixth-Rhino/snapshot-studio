@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp, mkdir, readFile, rm, readdir, access} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
-import { runWorkflow,openApp,installRecorder,recordWorkflow,DEFAULT_VIEWPORT,getWorkflow,loginSession,sessionStatus,removeSession,loadSession,type Application,type Workflow,type Step } from '../../packages/core/src/index.ts';
+import { runWorkflow,openApp,installRecorder,recordWorkflow,DEFAULT_VIEWPORT,getWorkflow,loginSession,sessionStatus,removeSession,loadSession,sessionPath,type Application,type Workflow,type Step } from '../../packages/core/src/index.ts';
 import {startFixture} from './fixture.ts';
 import type {Page} from 'playwright';
 
@@ -116,13 +116,13 @@ test('complete recorder lifecycle: capture names, delay, selector events, save a
  }});
  assert(pages.at(-1)?.isClosed());
  const recorded=await getWorkflow(root,'recorded-campaign');
- assert.deepEqual(recorded.steps.map(s=>s.action),['wait','capture','click','capture','click','click','capture','click','capture']);
- assert.deepEqual(recorded.steps.filter(s=>s.action==='capture').map(s=>s.name),['home','clients','campaign','AI Tokens']);
- const first=recorded.steps[0];assert(first.action==='wait');assert.equal(first.ms,50);
+ assert.deepEqual(recorded.steps.map(s=>s.action),['capture','wait','capture','click','capture','click','click','capture','click','capture']);
+ assert.deepEqual(recorded.steps.filter(s=>s.action==='capture').map(s=>s.name),['dashboard','home','clients','campaign','AI Tokens']);
+ const first=recorded.steps[1];assert(first.action==='wait');assert.equal(first.ms,50);
  const selected=recorded.steps.find(s=>s.action==='click'&&s.target.css.includes('client-row'));
  assert(selected?.action==='click');assert.equal(selected.target.index,0);
  const r=await runWorkflow(root,f.app,recorded,{headless:true});
- assert.equal(r.manifest.status,'complete');assert.deepEqual(r.manifest.captures.map((c:any)=>c.name),['home','clients','campaign','AI Tokens']);
+ assert.equal(r.manifest.status,'complete');assert.deepEqual(r.manifest.captures.map((c:any)=>c.name),['dashboard','home','clients','campaign','AI Tokens']);
  assert.equal(f.counters.mutation,0);
 }));
 
@@ -144,7 +144,9 @@ test('discard, overwrite protection and explicit replacement preserve workflow f
 
 test('invalid completion and interrupted recording close the browser without saving',async()=>usingFixture(async(f,root)=>{
  const pages:Page[]=[];
- await assert.rejects(recordWorkflow(root,f.app,'empty',false,{headless:true,question:async(_prompt,p)=>{pages.push(p);return 'done'}}),/Workflow requires steps/);
+ const empty=['done','discard'];
+ await recordWorkflow(root,f.app,'empty',false,{headless:true,question:async(_prompt,p)=>{pages.push(p);return empty.shift()!}});
+ assert.equal(empty.length,0,'done without a capture keeps recording');
  assert(pages.at(-1)?.isClosed());await assert.rejects(access(join(root,'workflows','empty.json')));
  await assert.rejects(recordWorkflow(root,f.app,'interrupted',false,{headless:true,question:async(_prompt,p)=>{pages.push(p);throw Error('Simulated input interruption')}}),/Simulated input interruption/);
  assert(pages.at(-1)?.isClosed());await assert.rejects(access(join(root,'workflows','interrupted.json')));
@@ -168,6 +170,15 @@ test('interactive login persists a scoped session for repeated headless runs and
    const manifest=await readFile(join(r.dir,'manifest.json'),'utf8');assert(!manifest.includes('fixture_session'));assert(!manifest.includes(f.password));
   }
   assert.equal(f.counters.login,1,'saved session is reused without form login');
+  const renewApp:Application={...app,login:{...app.login,sessionRefreshUrls:['https://auth.example.test/token']}};
+  const savedAt=async()=>JSON.parse(await readFile(sessionPath(root,app),'utf8')).savedAt as string;
+  const before=await savedAt();await new Promise(r=>setTimeout(r,20));
+  assert.equal(await sessionStatus(root,renewApp),true);assert((await savedAt())>before,'verified session is saved again');
+  const kept=await savedAt();
+  const signedOut=await runWorkflow(root,renewApp,workflow([capture('first'),{action:'goto',path:'/expired'}]));
+  assert.equal(signedOut.manifest.status,'partial');assert((await savedAt())>kept);
+  assert((await loadSession(root,app)).cookies.some(c=>c.name==='fixture_session'),'signed-out state never replaces the saved session');
+  await loginSession(root,app,{headless:true,authenticate:async p=>{await p.locator('#username').fill(f.user);await p.locator('#password').fill(f.password);await p.locator('#sign-in').click()}});
   const expired=await runWorkflow(root,app,workflow([{action:'goto',path:'/expired'},capture('unsafe')]));
   assert.equal(expired.manifest.status,'partial');assert.equal(expired.manifest.captures.length,0);
   await assert.rejects(sessionStatus(root,app),/Cannot verify saved login/);
