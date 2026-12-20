@@ -79,7 +79,7 @@ The capture engine does not guarantee every screen or every custom control is re
 Commits and pull request titles use Conventional Commits (`feat: …`, `fix: …`). `npm install` turns on a local hook that checks commit messages, and CI checks pull request titles.
 
 ## Quality gates
-Run `npm test` for the fast local unit/CLI suite, `npm run typecheck` for strict TypeScript checks, `npm run test:browser` for the authenticated browser suite, and `npm run test:all` for both. `npm run test:coverage` reports core line, function and branch coverage; enforces an 85% minimum overall core line coverage (90% remains our stretch target). `npm run test:smoke` retains the original minimal browser check.
+Run `npm test` for the fast local unit/CLI suite, `npm run typecheck` for strict TypeScript checks, `npm run test:browser` for the authenticated browser suite, and `npm run test:all` for both. `npm run test:coverage` reports core line, function and branch coverage; enforces an 85% minimum overall core line coverage (90% remains our stretch target).
 
 Browser integration tests use a local fixture server with synthetic credentials and data. They exercise multi-level client/campaign navigation, selected record clicks, same-URL tabs, asynchronous loading, dialogs, PNG dimensions, scoped discovery, failed navigation, expired login, safe replay, and recorder selectors. No Lure access or real secrets are needed. Failed test outputs are kept under the printed temporary path (or SNAPSHOT_TEST_OUTPUT). The CI workflow runs on pull requests and main pushes, uploads failed fixture screenshots/manifests and reports coverage. Protect main with the required CI checks before publishing a release.
 
