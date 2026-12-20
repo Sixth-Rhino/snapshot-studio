@@ -4,3 +4,4 @@ captures/
 .snapshot/auth/
 tests/artifacts/
 coverage/
+projects/
