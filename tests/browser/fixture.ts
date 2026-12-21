@@ -35,6 +35,8 @@ export async function startFixture(){
    const rows=list.changed?[row('Acme Two','new',7),row('Other','9 days ago',99),row('Acme','5 days ago',12)]:[row('Acme','4 days ago',12),row('Other','1 day ago',99)];
    content='<table><tbody>'+rows.join('')+'</tbody></table>';
   }
+  else if(path==='/slow'){html('Slow','<main id="view">Loading</main><script>setTimeout(()=>fetch("/api/read-only").then(()=>setTimeout(()=>{document.title="Slow loaded";document.getElementById("view").textContent="Loaded"},300)),400)</script>');return}
+  else if(path==='/busy'){html('Busy','<main>Polling</main><script>setInterval(()=>fetch("/api/read-only"),100)</script>');return}
   else if(path==='/panel'){
    html('Panel','<style>body{margin:0;padding:0;overflow:hidden}</style><div style="display:flex;flex-direction:column;height:100vh"><header style="height:50px">Head</header><main style="flex:1;overflow-y:auto"><p><span>Secret Client</span></p><p><span id="total">42</span></p><div style="height:1500px"></div><p>End of panel</p></main></div>');return;
   }

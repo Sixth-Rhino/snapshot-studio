@@ -20,6 +20,20 @@ export function normalizeRoute(url:string, sample=true){
  const u=new URL(url);return u.origin+(sample?u.pathname.replace(/\/(?:\d+|[a-f0-9]{24}|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})(?=\/|$)/gi,'/:id'):u.pathname)+u.search+u.hash;
 }
 export async function settle(page:Page,app:Application){await page.waitForLoadState('domcontentloaded').catch(()=>{});await page.waitForTimeout(app.settleMs??600);}
+// Pages often fetch a screen's data after the route changes, so a fixed pause can catch the old content.
+// Wait for the network to go quiet (briefly: some apps never do), then for the page itself to stop changing.
+const PAGE_SIGNATURE=`(()=>{const b=document.body;return location.href+'|'+document.title+'|'+(b?b.innerText.length+'|'+b.scrollHeight+'|'+document.images.length+'|'+Array.from(document.images).filter(i=>!i.complete).length:'')})()`;
+export async function waitForStable(page:Page,app:Application){
+ const limit=Math.min(app.timeoutMs??12000,8000),start=Date.now();
+ await page.waitForLoadState('networkidle',{timeout:Math.min(limit,2500)}).catch(()=>{});
+ let last='',same=0;
+ while(Date.now()-start<limit){
+  const now=String(await page.evaluate(PAGE_SIGNATURE).catch(()=>''));
+  same=now===last?same+1:0;last=now;
+  if(same>=3)return;
+  await page.waitForTimeout(200);
+ }
+}
 export async function assertPage(page:Page,app:Application){if(!safeURL(app,page.url()))throw Error('Page outside allowed navigation scope');if(app.login.mode==='session'&&app.login.url){const login=new URL(app.login.url,app.baseUrl),current=new URL(page.url());if(login.origin===current.origin&&login.pathname===current.pathname)throw Error('Authentication required; log in to '+app.id+' again')}if(await page.locator('input[type=password]:visible').count())throw Error('Authentication required');}
 // Persistent sessions require a positive authenticated-page assertion.
 async function verifySessionPage(page:Page,app:Application,root:string){

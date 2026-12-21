@@ -2,7 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { DEFAULT_VIEWPORT, slug, writeJson, validateWorkflow, validateApp, validateSizes, type Application,type Workflow,type Size,type Viewport } from './model.ts';
-import { openApp, navigate, assertPage, settle, safeURL,normalizeRoute } from './browser.ts';
+import { openApp, navigate, assertPage, settle, waitForStable, safeURL,normalizeRoute } from './browser.ts';
 import type { Page, BrowserContext } from 'playwright';
 
 export const esc=(s:unknown)=>String(s??'').replace(/[&<>"']/g,c=>(({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'} as Record<string,string>)[c]!));
@@ -72,6 +72,7 @@ async function runSingle(root:string,app:Application,workflow:Workflow,viewport:
   try{await page.screenshot({path:join(dir,file),animations:'disabled',mask:[...masks(page,extra),page.locator('input[type=password]')],timeout:app.timeoutMs??12000});return file}catch{return undefined}
  }
  async function capture(page:Page,name:string,fullPage=true,extraMasks:string[]=[]){
+  await waitForStable(page,app);
   await assertPage(page,app);
   const number=String(m.captures.length+1).padStart(3,'0'),file=number+'-'+slug(name)+'.png';
   const restore=fullPage?await expandPanels(page):async()=>{};

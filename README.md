@@ -78,6 +78,7 @@ To add screens later, run the same command with `--append`. It replays the exist
 
 - **Screen size:** `viewport` sets `width`, `height` and `deviceScaleFactor`. Recordings start at 1920×1080, scale 1.
 - **Several screen sizes:** `viewports` lists named sizes, and one run takes every screenshot at each, such as desktop, tablet and phone. Each size gets its own folder and gallery inside the run, with an index page linking them. `--size mobile=390x844@2` (name, width×height, optional scale) on `run` replaces the list for that run and can be repeated. At most six sizes. `viewport` still sets the size for a workflow without a list.
+- **Waiting for the screen:** before each screenshot the tool waits for the page's network traffic to stop (up to 2.5 seconds, since some apps never go quiet) and for its text and layout to stop changing (up to 8 seconds in all). `settleMs` still sets the short pause after each click or navigation.
 - **Page length:** captures include the whole page, including large panels that scroll on their own (up to 8000 pixels tall). Set `fullPage: false` for the visible area only.
 - **Hiding sensitive content:** the Hide button saves `maskText` and `maskSelectors` in the workflow. `maskSelectors` on the app covers every workflow, and `masks` covers one capture. Masks apply to images only, not to capture names, addresses or the workflow file, so check screenshots before sharing.
 - **Discovery:** follow the visible links from a screen and capture each page. It won't find tabs or dialogs.
