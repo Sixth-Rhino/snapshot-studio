@@ -2,7 +2,7 @@
 import { resolve } from 'node:path';
 import { mkdir, readdir, access } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
-import { getApp,getWorkflow,writeJson,json,assertId,validateApp,validateWorkflow,runWorkflow,recordWorkflow,loginSession,sessionStatus,removeSession, type Application,type Workflow,type Config } from '../../core/src/index.ts';
+import { getApp,getWorkflow,writeJson,json,assertId,validateApp,validateWorkflow,runWorkflow,recordWorkflow,compareRuns,listRuns,parseSize,loginSession,sessionStatus,removeSession, type Application,type Workflow,type Config } from '../../core/src/index.ts';
 
 const help=`Snapshot Studio
   npm run snapshot -- init [app-id]
@@ -12,11 +12,13 @@ const help=`Snapshot Studio
   npm run snapshot -- logout <app-id>
   npm run snapshot -- record <app-id> <workflow-id> [--append|--replace]
   npm run snapshot -- validate <workflow-id>
-  npm run snapshot -- run <workflow-id> [--headless|--headed] [--only <capture-name>]
+  npm run snapshot -- run <workflow-id> [--headless|--headed] [--only <capture-name>] [--size name=WxH[@scale]]...
   npm run snapshot -- run-all <app-id> [--headless|--headed]
+  npm run snapshot -- runs <workflow-id>
+  npm run snapshot -- compare <workflow-id> [--from <run>] [--to <run>] [--size <name>] [--tolerance <0-255>]
 Options: --root <directory> (default current directory), --help
 `;
-const {positionals,values}=parseArgs({args:process.argv.slice(2),allowPositionals:true,options:{root:{type:'string'},headless:{type:'boolean'},headed:{type:'boolean'},replace:{type:'boolean'},append:{type:'boolean'},only:{type:'string'},help:{type:'boolean',short:'h'}}});
+const {positionals,values}=parseArgs({args:process.argv.slice(2),allowPositionals:true,options:{root:{type:'string'},headless:{type:'boolean'},headed:{type:'boolean'},replace:{type:'boolean'},append:{type:'boolean'},only:{type:'string'},size:{type:'string',multiple:true},from:{type:'string'},to:{type:'string'},tolerance:{type:'string'},help:{type:'boolean',short:'h'}}});
 const root=resolve(values.root||process.cwd());
 try{process.loadEnvFile(resolve(root,'.env'))}catch(e){if((e as NodeJS.ErrnoException).code!=='ENOENT')throw e}
 if(values.headless&&values.headed)throw Error('Use either --headless or --headed, not both');
@@ -50,10 +52,20 @@ async function main(){
  if(cmd==='record'){if(!id||!workflowId)throw Error('Usage: record <app-id> <workflow-id>');const app=await getApp(root,id);if(new URL(app.baseUrl).hostname==='app.example.com')throw Error('Set your real URL in applications.json');await recordWorkflow(root,app,workflowId,!!values.replace,undefined,!!values.append);return}
  if(cmd==='validate'){const w=await getWorkflow(root,id);await getApp(root,w.applicationId);console.log('Valid:',w.id);return}
  if(cmd==='run'){
+  const sizes=values.size?.map(parseSize);
   const w=await getWorkflow(root,id), app=await getApp(root,w.applicationId);
   if(new URL(app.baseUrl).hostname==='app.example.com')throw Error('Set your real URL in applications.json');
-  const result=await runWorkflow(root,app,w,{headless:values.headed?false:values.headless,only:values.only});
+  const result=await runWorkflow(root,app,w,{headless:values.headed?false:values.headless,only:values.only,sizes});
   if(result.manifest.status!=='complete')process.exitCode=1;return
+ }
+ if(cmd==='runs'){const w=await getWorkflow(root,id);const runs=await listRuns(root,w.applicationId,w.id);console.log(runs.length?runs.join('\n'):'No runs yet');return}
+ if(cmd==='compare'){
+  const w=await getWorkflow(root,id);
+  const tolerance=values.tolerance===undefined?undefined:Number(values.tolerance);
+  if(tolerance!==undefined&&(!Number.isInteger(tolerance)||tolerance<0||tolerance>255))throw Error('--tolerance must be a whole number from 0 to 255');
+  const r=await compareRuns(root,w.applicationId,w.id,{from:values.from,to:values.to,size:values.size?.[0],tolerance});
+  for(const s of r.sizes){if(s.status!=='compared')console.log((s.size||'size')+': '+s.status+' in the later run');for(const c of s.captures)console.log((s.size?s.size+' / ':'')+c.name+': '+(c.status==='changed'?c.percent+'% of pixels differ':c.status))}
+  console.log(r.changed?'Differences found:':'No differences:',r.dir+'/index.html');if(r.changed)process.exitCode=1;return
  }
  if(cmd==='run-all'){
   if(!id)throw Error('Application ID required');const app=await getApp(root,id);

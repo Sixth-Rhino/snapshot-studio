@@ -1,11 +1,11 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { DEFAULT_VIEWPORT, slug, writeJson, validateWorkflow, validateApp, type Application,type Workflow } from './model.ts';
+import { DEFAULT_VIEWPORT, slug, writeJson, validateWorkflow, validateApp, validateSizes, type Application,type Workflow,type Size,type Viewport } from './model.ts';
 import { openApp, navigate, assertPage, settle, safeURL,normalizeRoute } from './browser.ts';
 import type { Page, BrowserContext } from 'playwright';
 
-const esc=(s:unknown)=>String(s??'').replace(/[&<>"']/g,c=>(({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'} as Record<string,string>)[c]!));
+export const esc=(s:unknown)=>String(s??'').replace(/[&<>"']/g,c=>(({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'} as Record<string,string>)[c]!));
 export async function gallery(dir:string,m:any){
  const cards=m.captures.map((c:any)=>'<article data-label="'+esc((c.name+' '+c.url).toLowerCase())+'"><a href="'+esc(c.file)+'"><img loading="lazy" src="'+esc(c.file)+'" alt="'+esc(c.name)+'"></a><div><h2>'+esc(c.name)+'</h2><p>'+esc(c.url)+'</p></div></article>').join('');
  const failures=m.steps.filter((s:any)=>s.status==='failed').map((s:any)=>'<li>'+esc(s.index+' · '+s.action+' · '+s.error)+(s.screenshot?' · <a href="'+esc(s.screenshot)+'">What was on screen</a>':'')+'</li>').join('');
@@ -31,14 +31,37 @@ async function expandPanels(page:Page){
 }
 // Stops endlessly loading lists from growing without limit.
 const MAX_CAPTURE_HEIGHT=8000;
-export async function runWorkflow(root:string,app:Application,workflow:Workflow,options:{headless?:boolean;only?:string}={}){
+export type RunOptions={headless?:boolean;only?:string;sizes?:Size[]};
+const stamp=()=>new Date().toISOString().replace(/[:.]/g,'-')+'-'+randomUUID().slice(0,6);
+// Runs the workflow once, or once at each screen size when it lists some (or the caller passes them).
+export async function runWorkflow(root:string,app:Application,workflow:Workflow,options:RunOptions={}){
  validateApp(app);
  validateWorkflow(workflow);
  if(workflow.applicationId!==app.id)throw Error('Workflow application does not match configured application');
  if(options.only&&!workflow.steps.some(s=>s.action==='capture'&&s.name===options.only))throw Error('Unknown capture '+options.only);
- const viewport=workflow.viewport||DEFAULT_VIEWPORT;
- const dir=resolve(root,'captures',app.id,workflow.id,new Date().toISOString().replace(/[:.]/g,'-')+'-'+randomUUID().slice(0,6));
- await mkdir(dir,{recursive:true});
+ const base=resolve(root,'captures',app.id,workflow.id,stamp());
+ const sizes=options.sizes?validateSizes(options.sizes):workflow.viewports;
+ if(!sizes)return runSingle(root,app,workflow,workflow.viewport||DEFAULT_VIEWPORT,base,options);
+ await mkdir(base,{recursive:true});
+ const m:any={version:1,applicationId:app.id,workflowId:workflow.id,workflowName:workflow.name,startedAt:new Date().toISOString(),status:'running',sizes:[]};
+ const persist=async()=>{await writeJson(join(base,'manifest.json'),m);await sizesPage(base,m)};
+ await persist();
+ for(const {name,...viewport} of sizes){
+  console.log('Size',name+':',viewport.width+'×'+viewport.height);
+  const r=await runSingle(root,app,workflow,viewport,join(base,name),options);
+  m.sizes.push({name,viewport,dir:name,status:r.manifest.status,captures:r.manifest.captures.length});
+  await persist();
+ }
+ m.status=m.sizes.every((s:any)=>s.status==='complete')?'complete':m.sizes.some((s:any)=>s.status==='complete'||s.status==='partial')?'partial':'failed';
+ m.finishedAt=new Date().toISOString();await persist();
+ console.log('Sizes:',join(base,'index.html'),'—',m.status);
+ return {dir:base,manifest:m};
+}
+async function sizesPage(dir:string,m:any){
+ const rows=m.sizes.map((s:any)=>'<li><a href="'+esc(s.dir)+'/index.html">'+esc(s.name)+'</a> — '+esc(s.viewport.width+'×'+s.viewport.height)+' — '+s.captures+' screenshots — '+esc(s.status)+'</li>').join('');
+ await writeFile(join(dir,'index.html'),`<!doctype html><html lang="en"><meta charset="utf-8"><title>${esc(m.workflowName)} — screen sizes</title><body style="font:15px system-ui,sans-serif;margin:24px"><h1>${esc(m.workflowName)}</h1><p>${esc(m.status)} · ${esc(m.startedAt)}</p><ul>${rows}</ul></body></html>`);
+}
+async function runSingle(root:string,app:Application,workflow:Workflow,viewport:Viewport,dir:string,options:RunOptions){
  const m:any={version:1,applicationId:app.id,workflowId:workflow.id,workflowName:workflow.name,startedAt:new Date().toISOString(),status:'running',viewport,captures:[],steps:[],blockedRequests:0};
  const persist=async()=>{await writeJson(join(dir,'manifest.json'),m);await gallery(dir,m)};
  let session:Awaited<ReturnType<typeof openApp>>|undefined;

@@ -53,3 +53,17 @@ test('JSON storage replaces atomically, validates application and workflow ident
   await assert.rejects(json(join(root,'invalid.json')));
  }finally{await rm(root,{recursive:true,force:true})}
 });
+
+test('screen sizes are validated and parsed from the command line',async()=>{
+ const {validateSizes,parseSize,pickRun}=await import('../packages/core/src/index.ts');
+ assert.deepEqual(parseSize('mobile=390x844@2'),{name:'mobile',width:390,height:844,deviceScaleFactor:2});
+ assert.deepEqual(parseSize('tablet=768x1024'),{name:'tablet',width:768,height:1024});
+ for(const bad of ['mobile','390x844','Mobile=390x844','m=100x100','m=390x844@9','m=390 x 844'])assert.throws(()=>parseSize(bad));
+ assert.throws(()=>validateSizes([]),/1 to 6/);
+ assert.throws(()=>validateSizes([{name:'a',width:800,height:600},{name:'a',width:400,height:600}]),/Duplicate/);
+ assert.throws(()=>validateSizes([{name:'compare',width:800,height:600}]),/not allowed/);
+ assert.throws(()=>validateSizes(Array.from({length:7},(_,i)=>({name:'s'+i,width:800,height:600}))),/1 to 6/);
+ assert.equal(pickRun(['a','b','c'],undefined,'latest'),'c');assert.equal(pickRun(['a','b','c'],undefined,'previous'),'b');
+ assert.equal(pickRun(['a','b','c'],'a','previous'),'a');
+ assert.throws(()=>pickRun(['a'],undefined,'previous'),/at least two/);assert.throws(()=>pickRun([],undefined,'latest'),/at least one/);
+});

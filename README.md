@@ -47,8 +47,10 @@ Add `--root <folder>` to each.
 | `record <app> <workflow> [--append\|--replace]` | Record a workflow, add to it, or record it again |
 | `list` | List workflows |
 | `validate <workflow>` | Check a workflow file |
-| `run <workflow> [--only <capture>] [--headed\|--headless]` | Take screenshots |
+| `run <workflow> [--only <capture>] [--size <name=WxH>] [--headed\|--headless]` | Take screenshots, once per `--size` if given |
 | `run-all <app>` | Run every workflow for an app |
+| `runs <workflow>` | List its runs, oldest first |
+| `compare <workflow> [--from <run>] [--to <run>] [--size <name>] [--tolerance <0-255>]` | Show what changed between two runs |
 
 Run them as `npm run snapshot -- --root <folder> <command>`.
 
@@ -75,6 +77,7 @@ To add screens later, run the same command with `--append`. It replays the exist
 ## Workflow options
 
 - **Screen size:** `viewport` sets `width`, `height` and `deviceScaleFactor`. Recordings start at 1920×1080, scale 1.
+- **Several screen sizes:** `viewports` lists named sizes, and one run takes every screenshot at each, such as desktop, tablet and phone. Each size gets its own folder and gallery inside the run, with an index page linking them. `--size mobile=390x844@2` (name, width×height, optional scale) on `run` replaces the list for that run and can be repeated. At most six sizes. `viewport` still sets the size for a workflow without a list.
 - **Page length:** captures include the whole page, including large panels that scroll on their own (up to 8000 pixels tall). Set `fullPage: false` for the visible area only.
 - **Hiding sensitive content:** the Hide button saves `maskText` and `maskSelectors` in the workflow. `maskSelectors` on the app covers every workflow, and `masks` covers one capture. Masks apply to images only, not to capture names, addresses or the workflow file, so check screenshots before sharing.
 - **Discovery:** follow the visible links from a screen and capture each page. It won't find tabs or dialogs.
@@ -86,6 +89,14 @@ To add screens later, run the same command with `--append`. It replays the exist
 `sampleRecords` (on by default) captures one of each kind of record page. See `examples/campaign-management.json` for a sample workflow.
 
 Each run creates `captures/<app>/<workflow>/<timestamp>/` with the screenshots, `manifest.json` and the gallery. If a navigation step fails, the run stops so it can't capture the wrong screen. A failed step saves `failed-step-<number>.png`, showing what was on screen (masked like other captures), and the gallery links to it. There is no such image if the run fails before the app opens, such as with an expired login.
+
+## Comparing runs
+
+`compare <workflow>` lines up two runs by capture name and shows what changed: with no options, the run before the latest against the latest. Use `runs <workflow>` to see the names, then `--from` and `--to` to pick others (`latest` and `previous` also work). A workflow with several sizes is compared size by size; `--size mobile` limits it to one.
+
+Each screenshot is reported as unchanged, changed (with the share of pixels that differ), added or removed. The report is `captures/<app>/<workflow>/compare/<later>-vs-<earlier>/index.html`, showing before, after and a difference image (changes in red) for each changed screenshot, plus `report.json`. The command exits with 1 when anything differs, so a script can act on it.
+
+A pixel counts as changed when a colour channel differs by more than 16 out of 255, which ignores slight anti-aliasing; `--tolerance` changes that. Dates, counts and names that change from day to day show up as differences, so mask them (see Hide) to keep the report about layout.
 
 ## Signing in
 
@@ -150,6 +161,7 @@ Restart Claude Code, then type `/snapshot-studio:snapshot init` in your project.
 | Set up an app | `/snapshot-studio:snapshot init my-app` |
 | Sign in, record | `/snapshot-studio:snapshot login my-app`, `… record my-app client-tour` |
 | List and run workflows | `/snapshot-studio:snapshot list`, `… run client-tour`, `… run-all my-app` |
+| Several sizes, compare runs | `… run client-tour --size phone=390x844`, `… compare client-tour` |
 
 To use a different data folder, name it after the command, for example `… list using /path/to/folder`.
 

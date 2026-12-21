@@ -22,6 +22,10 @@ test('CLI help, idempotent initialization, listing and validation',async()=>{
   assert.match((await call('validate','dashboard')).stdout,/Valid: dashboard/);
   await assert.rejects(call('validate','missing'),/ENOENT/);
   await assert.rejects(call('run','dashboard'),/Set your real URL/);
+  assert.match((await call('runs','dashboard')).stdout,/No runs yet/);
+  await assert.rejects(call('compare','dashboard'),/at least two runs/);
+  await assert.rejects(call('compare','dashboard','--tolerance','abc'),/--tolerance must be/);
+  await assert.rejects(call('run','dashboard','--size','wide'),/A size looks like/);
   await assert.rejects(call('bad-command'),/Unknown command/);
   await assert.rejects(call('record','lure'),/Usage: record/);
  }finally{await rm(root,{recursive:true,force:true})}

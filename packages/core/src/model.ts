@@ -10,7 +10,10 @@ export type Step =
   | {action:'wait'; selector?:string; state?:'visible'|'hidden'|'attached'|'detached'; ms?:number}
   | {action:'capture'; name:string; fullPage?:boolean; masks?:string[]}
   | {action:'discover'; name:string; selector?:string; maxDepth?:number; maxPages?:number; sampleRecords?:boolean};
-export type Workflow = {id:string;name:string;applicationId:string;viewport?:{width:number;height:number;deviceScaleFactor?:number};steps:Step[];maskSelectors?:string[];maskText?:string[]};
+export type Viewport = {width:number;height:number;deviceScaleFactor?:number};
+// A named screen size. A workflow with several runs once at each, into one folder per size.
+export type Size = Viewport & {name:string};
+export type Workflow = {id:string;name:string;applicationId:string;viewport?:Viewport;viewports?:Size[];steps:Step[];maskSelectors?:string[];maskText?:string[]};
 export type Application = {
   id:string; name:string; baseUrl:string; startPath?:string;
   login:{mode:'session'|'manual'|'credentials'|'none'; url?:string; usernameEnv?:string; passwordEnv?:string; usernameSelector?:string; passwordSelector?:string; submitSelector?:string; readySelector?:string; sessionRefreshUrls?:string[]};
@@ -45,9 +48,31 @@ export function validateApp(a:Application){
   if(a.scopePath!==undefined&&(!a.scopePath.startsWith('/')||a.scopePath.startsWith('//')))throw Error('Invalid scopePath');
   return a;
 }
+export const MAX_SIZES=6;
+export function validateViewport(v:Viewport,label='Viewport'){integer(v.width,320,7680,label+' width');integer(v.height,240,4320,label+' height');if(v.deviceScaleFactor!==undefined&&(!Number.isFinite(v.deviceScaleFactor)||v.deviceScaleFactor<1||v.deviceScaleFactor>3))throw Error(label+' deviceScaleFactor must be 1–3');}
+export function validateSizes(sizes:unknown){
+  if(!Array.isArray(sizes)||!sizes.length||sizes.length>MAX_SIZES)throw Error('viewports must be a list of 1 to '+MAX_SIZES+' sizes');
+  const seen=new Set<string>();
+  for(const size of sizes as Size[]){
+    if(!validId(size?.name))throw Error('Each size needs a name of lowercase letters, numbers, underscores or hyphens');
+    if(size.name==='compare')throw Error('"compare" is not allowed as a size name');
+    if(seen.has(size.name))throw Error('Duplicate size name '+size.name);seen.add(size.name);
+    validateViewport(size,'Size '+size.name);
+  }
+  return sizes as Size[];
+}
+// Reads name=WIDTHxHEIGHT or name=WIDTHxHEIGHT@SCALE, such as mobile=390x844@2.
+export function parseSize(text:string):Size{
+  const m=/^([a-z0-9][a-z0-9_-]*)=(\d+)x(\d+)(?:@(\d+(?:\.\d+)?))?$/.exec(text);
+  if(!m)throw Error('A size looks like name=WIDTHxHEIGHT, such as mobile=390x844 or tablet=768x1024@2');
+  const size:Size={name:m[1]!,width:Number(m[2]),height:Number(m[3])};
+  if(m[4]!==undefined)size.deviceScaleFactor=Number(m[4]);
+  return validateSizes([size])[0]!;
+}
 export function validateWorkflow(w:Workflow){
   assertId(w.id);assertId(w.applicationId);str(w.name,'Workflow name');
-  if(w.viewport){integer(w.viewport.width,320,7680,'Viewport width');integer(w.viewport.height,240,4320,'Viewport height');if(w.viewport.deviceScaleFactor!==undefined&&(!Number.isFinite(w.viewport.deviceScaleFactor)||w.viewport.deviceScaleFactor<1||w.viewport.deviceScaleFactor>3))throw Error('deviceScaleFactor must be 1–3');}
+  if(w.viewport)validateViewport(w.viewport);
+  if(w.viewports!==undefined)validateSizes(w.viewports);
   if(!Array.isArray(w.steps)||!w.steps.length)throw Error('Workflow requires steps');
   for(const key of ['maskSelectors','maskText'] as const){const list=w[key];if(list!==undefined){if(!Array.isArray(list))throw Error(key+' must be a list');for(const value of list)str(value,key+' entry')}}
   const names=new Set<string>();

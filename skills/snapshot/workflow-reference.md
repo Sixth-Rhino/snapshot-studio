@@ -5,3 +5,7 @@ The app scope and HTTP safety restrictions are enforced on replay after login. G
 Session configuration: login.mode=session, login.url (optional), login.readySelector (required authenticated-only selector), and authenticated startPath, and login.sessionRefreshUrls (optional: exact renewal URLs for short-lived sessions, * for one path segment; never data-changing endpoints). CLI login APP opens a browser and stores only app-scoped state in private home storage. Never inspect session files. auth-status APP verifies login; logout APP removes the local session. Session-mode replay is headless by default.
 
 Click targets may use containsText instead of index/expectedText: among elements matching css, exactly one must have a line or cell of text equal to it (suited to table rows).
+
+viewport sets one screen size (width, height, optional deviceScaleFactor). viewports is a list of up to six named sizes (name plus the same fields); a run then takes every capture at each size, into one folder per size. CLI run --size name=WxHEIGHT[@scale] (repeatable) replaces the list for that run.
+
+CLI runs WORKFLOW lists runs, oldest first. CLI compare WORKFLOW [--from RUN] [--to RUN] [--size NAME] [--tolerance 0-255] compares two runs (default: previous against latest) by capture name and size, writes an HTML report with difference images under captures/APP/WORKFLOW/compare/, and exits 1 if anything differs.

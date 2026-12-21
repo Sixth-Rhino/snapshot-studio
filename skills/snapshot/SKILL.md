@@ -2,7 +2,7 @@
 name: snapshot
 description: Configure, authenticate, record, validate and replay local Snapshot Studio screenshot workflows. Invoke explicitly when capturing application screens.
 disable-model-invocation: true
-argument-hint: "[help|init APP|list|login APP|auth-status APP|logout APP|record APP WORKFLOW|validate WORKFLOW|run WORKFLOW|run-all APP]"
+argument-hint: "[help|init APP|list|login APP|auth-status APP|logout APP|record APP WORKFLOW|validate WORKFLOW|run WORKFLOW|run-all APP|runs WORKFLOW|compare WORKFLOW]"
 ---
 # Snapshot Studio
 
@@ -39,7 +39,7 @@ Snapshot Studio records a path through a web app once, then takes fresh screensh
 3. `… record my-app tour` gives a terminal command. Click through the app. In the toolbar: **Capture** (or Ctrl+Shift+S) marks a screen, **Hide** masks a name or area, **Done** saves.
 4. `… run tour` takes the screenshots and prints the gallery path.
 
-Later: add screens with `record … --append`, list workflows with `list`, run all of an app's with `run-all my-app`. If login has expired, run `login` again. If a run fails, the gallery shows what was on screen. Check screenshots for private information before sharing.
+Later: add screens with `record … --append`, list workflows with `list`, run all of an app's with `run-all my-app`. Take the same screens at several screen sizes with `run tour --size phone=390x844 --size tablet=768x1024`, and after the next run use `compare tour` to see what changed since the last one. If login has expired, run `login` again. If a run fails, the gallery shows what was on screen. Check screenshots for private information before sharing.
 
 For a standalone copy of the skill the command is /snapshot instead of /snapshot-studio:snapshot.
 
@@ -52,5 +52,8 @@ For a standalone copy of the skill the command is /snapshot instead of /snapshot
 - record APP WORKFLOW: give the user the full node command in the same way (add --append to add screens to the end of an existing workflow). They capture with the toolbar button or Ctrl+Shift+S in the browser, then press Done.
 - list / validate WORKFLOW: inspect workflow metadata, not secrets.
 - run WORKFLOW [--only CAPTURE] / run-all APP: replay saved workflows in headless mode for session authentication. If login is missing or expired, tell the user to run login APP locally, then retry only after they have logged in.
+
+- runs WORKFLOW / compare WORKFLOW [--from RUN] [--to RUN] [--size NAME]: work on saved screenshots only, with no app access, so no confirmation is needed. compare exits 1 when screenshots differ; that is a result, not a failure. Report which screenshots changed, by how much, and the path of the HTML report.
+- run WORKFLOW --size NAME=WxH[@SCALE] (repeatable) takes the screenshots at each size in one run.
 
 Verify the selected app URL and workflow before a live run. Use staging/demo and a read-only account; get confirmation before interacting with live applications. Do not disable safety guards, submit forms, or enable mutation endpoints. Report actual exit status, screenshot count, manifest path and failed steps; never claim a partial run succeeded. Read [workflow-reference.md](workflow-reference.md) for the JSON schema.
