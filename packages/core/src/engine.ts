@@ -41,6 +41,8 @@ export async function runWorkflow(root:string,app:Application,workflow:Workflow,
  if(options.only&&!workflow.steps.some(s=>s.action==='capture'&&s.name===options.only))throw Error('Unknown capture '+options.only);
  const base=resolve(root,'captures',app.id,workflow.id,stamp());
  const sizes=options.sizes?validateSizes(options.sizes):workflow.viewports;
+ // A typo in a step's sizes would silently skip it everywhere, so check against the sizes about to run.
+ if(sizes){const known=sizes.map(z=>z.name);for(const [i,step] of workflow.steps.entries())for(const n of step.sizes??[])if(!known.includes(n))throw Error('Step '+(i+1)+' is limited to size '+n+', but this run has '+known.join(', '))}
  if(!sizes)return runSingle(root,app,workflow,workflow.viewport||DEFAULT_VIEWPORT,base,options);
  await mkdir(base,{recursive:true});
  const m:any={version:1,applicationId:app.id,workflowId:workflow.id,workflowName:workflow.name,startedAt:new Date().toISOString(),status:'running',sizes:[]};
@@ -48,7 +50,7 @@ export async function runWorkflow(root:string,app:Application,workflow:Workflow,
  await persist();
  for(const {name,...viewport} of sizes){
   console.log('Size',name+':',viewport.width+'×'+viewport.height);
-  const r=await runSingle(root,app,workflow,viewport,join(base,name),options);
+  const r=await runSingle(root,app,workflow,viewport,join(base,name),options,name);
   m.sizes.push({name,viewport,dir:name,status:r.manifest.status,captures:r.manifest.captures.length});
   await persist();
  }
@@ -61,7 +63,7 @@ async function sizesPage(dir:string,m:any){
  const rows=m.sizes.map((s:any)=>'<li><a href="'+esc(s.dir)+'/index.html">'+esc(s.name)+'</a> — '+esc(s.viewport.width+'×'+s.viewport.height)+' — '+s.captures+' screenshots — '+esc(s.status)+'</li>').join('');
  await writeFile(join(dir,'index.html'),`<!doctype html><html lang="en"><meta charset="utf-8"><title>${esc(m.workflowName)} — screen sizes</title><body style="font:15px system-ui,sans-serif;margin:24px"><h1>${esc(m.workflowName)}</h1><p>${esc(m.status)} · ${esc(m.startedAt)}</p><ul>${rows}</ul></body></html>`);
 }
-async function runSingle(root:string,app:Application,workflow:Workflow,viewport:Viewport,dir:string,options:RunOptions){
+async function runSingle(root:string,app:Application,workflow:Workflow,viewport:Viewport,dir:string,options:RunOptions,sizeName?:string){
  const m:any={version:1,applicationId:app.id,workflowId:workflow.id,workflowName:workflow.name,startedAt:new Date().toISOString(),status:'running',viewport,captures:[],steps:[],blockedRequests:0};
  const persist=async()=>{await writeJson(join(dir,'manifest.json'),m);await gallery(dir,m)};
  let session:Awaited<ReturnType<typeof openApp>>|undefined;
@@ -102,7 +104,9 @@ async function runSingle(root:string,app:Application,workflow:Workflow,viewport:
   for(const [i,step] of workflow.steps.entries()){
    const entry:any={index:i+1,action:step.action,status:'ok'};
    try{
-    if(step.action==='goto'||step.action==='click'||step.action==='wait')await navigate(page,app,step);
+    // A step limited to some sizes is skipped at other sizes, and in a run without named sizes.
+    if(step.sizes&&!(sizeName&&step.sizes.includes(sizeName))){entry.status='skipped'}
+    else if(step.action==='goto'||step.action==='click'||step.action==='wait')await navigate(page,app,step);
     else if(step.action==='capture'){if(!options.only||options.only===step.name)await capture(page,step.name,step.fullPage??true,step.masks);else entry.status='skipped'}
     else if(step.action==='discover'){if(!options.only)await discover(context,page,step);else entry.status='skipped'}
    }catch(e){entry.status='failed';entry.error=String((e as Error).message).slice(0,500);console.error('Step',i+1,entry.error);entry.screenshot=await failureShot(page,i+1,step.action==='capture'?step.masks:[])}

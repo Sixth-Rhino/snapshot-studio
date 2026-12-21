@@ -4,12 +4,14 @@ import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 export type Target = {css:string; index?:number; expectedText?:string; containsText?:string};
-export type Step =
+// A step can be limited to named screen sizes, such as opening a menu that only exists on a phone.
+export type OnlyAt = {sizes?:string[]};
+export type Step = OnlyAt & (
   | {action:'goto'; path:string}
   | {action:'click'; target:Target; label?:string}
   | {action:'wait'; selector?:string; state?:'visible'|'hidden'|'attached'|'detached'; ms?:number}
   | {action:'capture'; name:string; fullPage?:boolean; masks?:string[]}
-  | {action:'discover'; name:string; selector?:string; maxDepth?:number; maxPages?:number; sampleRecords?:boolean};
+  | {action:'discover'; name:string; selector?:string; maxDepth?:number; maxPages?:number; sampleRecords?:boolean});
 export type Viewport = {width:number;height:number;deviceScaleFactor?:number};
 // A named screen size. A workflow with several runs once at each, into one folder per size.
 export type Size = Viewport & {name:string};
@@ -78,6 +80,10 @@ export function validateWorkflow(w:Workflow){
   const names=new Set<string>();
   for(const [i,s] of w.steps.entries()){
     try{
+      if(s.sizes!==undefined){
+        if(!Array.isArray(s.sizes)||!s.sizes.length)throw Error('sizes must be a list of size names');
+        for(const n of s.sizes){if(!validId(n))throw Error('Invalid size name in sizes')}
+      }
       switch(s.action){
       case 'goto':str(s.path,'path');break;
       case 'click':str(s.target?.css,'target.css');if(s.target.containsText!==undefined)str(s.target.containsText,'containsText');if(s.target.index!==undefined)integer(s.target.index,0,9999,'index');break;

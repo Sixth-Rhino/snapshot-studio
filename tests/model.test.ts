@@ -67,3 +67,10 @@ test('screen sizes are validated and parsed from the command line',async()=>{
  assert.equal(pickRun(['a','b','c'],'a','previous'),'a');
  assert.throws(()=>pickRun(['a'],undefined,'previous'),/at least two/);assert.throws(()=>pickRun([],undefined,'latest'),/at least one/);
 });
+
+test('a step may be limited to named sizes',()=>{
+ const base={id:'w',name:'W',applicationId:'demo'};
+ const ok:Workflow={...base,steps:[{action:'click',target:{css:'button'},sizes:['phone','tablet']},{action:'capture',name:'a'}]};
+ assert.doesNotThrow(()=>validateWorkflow(ok));
+ for(const sizes of [[],'phone',['Phone'],[1]])assert.throws(()=>validateWorkflow({...ok,steps:[{action:'click',target:{css:'button'},sizes:sizes as any},{action:'capture',name:'a'}]}),/Step 1: .*size/);
+});

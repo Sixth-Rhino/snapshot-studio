@@ -9,3 +9,5 @@ Click targets may use containsText instead of index/expectedText: among elements
 viewport sets one screen size (width, height, optional deviceScaleFactor). viewports is a list of up to six named sizes (name plus the same fields); a run then takes every capture at each size, into one folder per size. CLI run --size name=WxHEIGHT[@scale] (repeatable) replaces the list for that run.
 
 CLI runs WORKFLOW lists runs, oldest first. CLI compare WORKFLOW [--from RUN] [--to RUN] [--size NAME] [--tolerance 0-255] compares two runs (default: previous against latest) by capture name and size, writes an HTML report with difference images under captures/APP/WORKFLOW/compare/, and exits 1 if anything differs.
+
+Any step may have sizes (a list of size names): it then runs only at those sizes, and is skipped at others and in runs without named sizes. Use it for steps that exist only on some screens, such as opening a mobile menu. readySelector must be visible at every size you run.

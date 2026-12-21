@@ -62,3 +62,29 @@ test('one run at several screen sizes, then a comparison that finds only what ch
   assert(!(await readdir(override.dir)).includes('desktop'));
  }finally{delete process.env.SNAPSHOT_FIXTURE_USER;delete process.env.SNAPSHOT_FIXTURE_PASSWORD;await f.close();await rm(root,{recursive:true,force:true})}
 });
+
+test('a step limited to some sizes runs only there',async()=>{
+ const f=await startFixture(),root=await mkdtemp(join(tmpdir(),'snapshot-only-at-'));
+ process.env.SNAPSHOT_FIXTURE_USER=f.user;process.env.SNAPSHOT_FIXTURE_PASSWORD=f.password;
+ const w:Workflow={id:'only-at',name:'Only at',applicationId:'fixture',viewports:[{name:'desktop',width:800,height:500},{name:'mobile',width:400,height:700}],steps:[
+  {action:'goto',path:'/'},
+  {action:'click',target:{css:'[data-testid=clients]'},sizes:['desktop']},
+  {action:'goto',path:'/list',sizes:['mobile']},
+  {action:'capture',name:'page',fullPage:false}]};
+ try{
+  const r=await runWorkflow(root,f.app,w,{headless:true});
+  assert.equal(r.manifest.status,'complete');
+  const manifest=async(size:string)=>JSON.parse(await readFile(join(r.dir,size,'manifest.json'),'utf8'));
+  const desktop=await manifest('desktop'),mobile=await manifest('mobile');
+  assert.deepEqual(desktop.steps.map((s:any)=>s.status),['ok','ok','skipped','ok']);
+  assert.deepEqual(mobile.steps.map((s:any)=>s.status),['ok','skipped','ok','ok']);
+  assert(desktop.captures[0].url.endsWith('/clients'));assert(mobile.captures[0].url.endsWith('/list'));
+  // Without named sizes there is no size to match, so the limited steps are skipped.
+  const plain=await runWorkflow(root,f.app,{...w,viewports:undefined,viewport:{width:600,height:400}},{headless:true});
+  assert.deepEqual(plain.manifest.steps.map((s:any)=>s.status),['ok','skipped','skipped','ok']);
+  assert(plain.manifest.captures[0].url.endsWith('/'+''));
+  const before=await listRuns(root,'fixture','only-at');
+  await assert.rejects(runWorkflow(root,f.app,{...w,steps:[{action:'capture',name:'x',sizes:['tablet']}]},{headless:true}),/limited to size tablet.*desktop, mobile/);
+  assert.deepEqual(await listRuns(root,'fixture','only-at'),before,'a mistake in the sizes writes no run');
+ }finally{delete process.env.SNAPSHOT_FIXTURE_USER;delete process.env.SNAPSHOT_FIXTURE_PASSWORD;await f.close();await rm(root,{recursive:true,force:true})}
+});
