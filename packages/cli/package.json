@@ -1,6 +1,7 @@
 {
   "name": "@snapshot-studio/cli",
   "version": "0.7.1",
+  "license": "MIT",
   "type": "module",
   "private": true,
   "bin": {

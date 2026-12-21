@@ -1,5 +1,6 @@
 {
   "name": "snapshot-studio",
   "version": "0.7.1",
+  "license": "MIT",
   "description": "Locally record and replay authenticated web application screenshot workflows."
 }

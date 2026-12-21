@@ -1,6 +1,7 @@
 {
   "name": "@snapshot-studio/core",
   "version": "0.7.1",
+  "license": "MIT",
   "type": "module",
   "private": true,
   "exports": "./src/index.ts"

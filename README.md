@@ -176,3 +176,7 @@ Screenshots and manifests can contain private information. Nothing is sent to an
 There is no build step. Set `SNAPSHOT_CHROMIUM` to use a particular Chromium binary. Failed browser tests keep their output (see `SNAPSHOT_TEST_OUTPUT`).
 
 Commit messages and pull request titles use [Conventional Commits](https://www.conventionalcommits.org). `npm install` turns on a hook that checks commit messages, and CI checks pull request titles.
+
+## License
+
+[MIT](LICENSE)
