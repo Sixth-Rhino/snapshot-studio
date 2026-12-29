@@ -97,4 +97,13 @@ export function validateWorkflow(w:Workflow){
   return w;
 }
 export async function getApp(root:string,id:string){assertId(id);const c=await json<Config>(resolve(root,'applications.json'));const found=c.applications.find(a=>a.id===id);if(!found)throw Error('Unknown application '+id);return validateApp(found)}
+// The same app at another address for one run, such as a pull request preview. The configuration file is unchanged.
+export function withBaseUrl(app:Application,baseUrl?:string):Application{
+  if(baseUrl===undefined)return app;
+  if(!URL.canParse(baseUrl))throw Error('--base-url must be a full URL, such as https://preview.example.com/');
+  const changed=validateApp({...app,baseUrl});
+  // A saved session belongs to the address it was made at and is never sent anywhere else.
+  if(app.login.mode==='session'&&new URL(baseUrl).origin!==new URL(app.baseUrl).origin)throw Error('A saved session only works at '+new URL(app.baseUrl).origin+'; to use --base-url with another address, set login.mode to credentials or none');
+  return changed;
+}
 export async function getWorkflow(root:string,id:string){assertId(id);const w=validateWorkflow(await json<Workflow>(resolve(root,'workflows',id+'.json')));if(w.id!==id)throw Error('Workflow filename and id do not match');return w}

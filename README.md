@@ -47,8 +47,8 @@ Add `--root <folder>` to each.
 | `record <app> <workflow> [--append\|--replace]` | Record a workflow, add to it, or record it again |
 | `list` | List workflows |
 | `validate <workflow>` | Check a workflow file |
-| `run <workflow> [--only <capture>] [--size <name=WxH>] [--headed\|--headless]` | Take screenshots, once per `--size` if given |
-| `run-all <app>` | Run every workflow for an app |
+| `run <workflow> [--only <capture>] [--size <name=WxH>] [--headed\|--headless] [--base-url <url>]` | Take screenshots, once per `--size` if given |
+| `run-all <app> [--headed\|--headless] [--base-url <url>]` | Run every workflow for an app |
 | `runs <workflow>` | List its runs, oldest first |
 | `compare <workflow> [--from <run>] [--to <run>] [--size <name>] [--tolerance <0-255>]` | Show what changed between two runs |
 
@@ -96,9 +96,21 @@ Each run creates `captures/<app>/<workflow>/<timestamp>/` with the screenshots, 
 
 `compare <workflow>` lines up two runs by capture name and shows what changed: with no options, the run before the latest against the latest. Use `runs <workflow>` to see the names, then `--from` and `--to` to pick others (`latest` and `previous` also work). A workflow with several sizes is compared size by size; `--size mobile` limits it to one.
 
-Each screenshot is reported as unchanged, changed (with the share of pixels that differ), added or removed. The report is `captures/<app>/<workflow>/compare/<later>-vs-<earlier>/index.html`, showing before, after and a difference image (changes in red) for each changed screenshot, plus `report.json`. The command exits with 1 when anything differs, so a script can act on it.
+Each screenshot is reported as unchanged, changed (with the share of pixels that differ), added or removed. The report is `captures/<app>/<workflow>/compare/<later>-vs-<earlier>/index.html`, showing before, after and a difference image (changes in red) for each changed screenshot, plus `report.json`. The command exits with 0 when nothing differs, 1 when something does, and 2 when it couldn't compare (such as a missing run or an unreadable screenshot), so a script can tell a difference from a failure.
 
 A pixel counts as changed when a colour channel differs by more than 16 out of 255, which ignores slight anti-aliasing; `--tolerance` changes that. Dates, counts and names that change from day to day show up as differences, so mask them (see Hide) to keep the report about layout.
+
+### Before and after a fix
+
+`--base-url` runs a workflow at another address without changing `applications.json`, for example staging and then a pull request preview. Both runs are saved together, so `compare` lines them up:
+
+```sh
+npm run snapshot -- --root projects/my-app run client-tour --headless
+npm run snapshot -- --root projects/my-app run client-tour --headless --base-url https://pr-123.example.com/
+npm run snapshot -- --root projects/my-app compare client-tour
+```
+
+In a pipeline, use the `credentials` or `none` sign-in mode with `--headless`. A saved session works only at the address it was made for, so `--base-url` refuses a different one in `session` mode. With `credentials`, the username and password are entered at the address you give, so use only addresses you trust.
 
 ## Signing in
 

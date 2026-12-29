@@ -31,6 +31,23 @@ test('CLI help, idempotent initialization, listing and validation',async()=>{
  }finally{await rm(root,{recursive:true,force:true})}
 });
 
+test('--base-url is checked before a run and compare has its own exit code for errors',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'snapshot-base-url-'));
+ const call=(...args:string[])=>exec(process.execPath,['packages/cli/src/index.ts',...args,'--root',root]);
+ const code=(n:number,text:RegExp)=>(e:unknown)=>{const x=e as {code:number;stderr:string};assert.equal(x.code,n);assert.match(x.stderr,text);return true};
+ try{
+  await call('init');
+  await assert.rejects(call('run','dashboard','--base-url','preview'),code(1,/must be a full URL/));
+  await assert.rejects(call('run','dashboard','--base-url','file:///tmp'),code(1,/must be HTTP/));
+  await assert.rejects(call('run','dashboard','--base-url','https://preview.test'),code(1,/saved session only works at https:\/\/app\.example\.com/));
+  await assert.rejects(call('run-all','app','--base-url','https://preview.test'),code(1,/saved session only works/));
+  await assert.rejects(call('login','app','--base-url','https://preview.test'),code(1,/run and run-all only/));
+  await assert.rejects(call('compare','dashboard'),code(2,/at least two runs/));
+  await assert.rejects(call('compare','missing'),code(2,/ENOENT/));
+  await assert.rejects(call('compare','dashboard','--tolerence','5'),code(2,/tolerence/));
+  await assert.rejects(call('compare','dashboard','--headless','--headed'),code(2,/not both/));
+ }finally{await rm(root,{recursive:true,force:true})}
+});
 test('plugin metadata agrees with CLI package and new init defaults to reusable interactive sessions',async()=>{
  const root=await mkdtemp(join(tmpdir(),'snapshot-plugin-'));
  const call=(...args:string[])=>exec(process.execPath,['packages/cli/src/index.ts',...args,'--root',root],{env:{...process.env,SNAPSHOT_HOME:join(root,'private-home')}});

@@ -53,7 +53,8 @@ For a standalone copy of the skill the command is /snapshot instead of /snapshot
 - list / validate WORKFLOW: inspect workflow metadata, not secrets.
 - run WORKFLOW [--only CAPTURE] / run-all APP: replay saved workflows in headless mode for session authentication. If login is missing or expired, tell the user to run login APP locally, then retry only after they have logged in.
 
-- runs WORKFLOW / compare WORKFLOW [--from RUN] [--to RUN] [--size NAME]: work on saved screenshots only, with no app access, so no confirmation is needed. compare exits 1 when screenshots differ; that is a result, not a failure. Report which screenshots changed, by how much, and the path of the HTML report.
+- runs WORKFLOW / compare WORKFLOW [--from RUN] [--to RUN] [--size NAME]: work on saved screenshots only, with no app access, so no confirmation is needed. compare exits 1 when screenshots differ; that is a result, not a failure. Exit 2 means it could not compare. Report which screenshots changed, by how much, and the path of the HTML report.
 - run WORKFLOW --size NAME=WxH[@SCALE] (repeatable) takes the screenshots at each size in one run.
+- run / run-all --base-url URL replays at another address, such as a preview, without changing applications.json. It does not work with a saved session from a different address. Credentials are entered at that address, so confirm it with the user first.
 
 Verify the selected app URL and workflow before a live run. Use staging/demo and a read-only account; get confirmation before interacting with live applications. Do not disable safety guards, submit forms, or enable mutation endpoints. Report actual exit status, screenshot count, manifest path and failed steps; never claim a partial run succeeded. Read [workflow-reference.md](workflow-reference.md) for the JSON schema.
