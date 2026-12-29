@@ -112,6 +112,24 @@ npm run snapshot -- --root projects/my-app compare client-tour
 
 In a pipeline, use the `credentials` or `none` sign-in mode with `--headless`. A saved session works only at the address it was made for, so `--base-url` refuses a different one in `session` mode. With `credentials`, the username and password are entered at the address you give, so use only addresses you trust.
 
+### On every bug-fix pull request (GitHub Actions)
+
+This repository is also a GitHub Action. For each bug-fix pull request it snaps both addresses, compares them, writes a summary on the workflow run and uploads the images and report as an artifact.
+
+1. In your app's repository, commit `applications.json` and `workflows/` to a folder such as `snapshots/my-app`. Ignore its `captures/` and `.env`.
+2. Copy [`examples/bug-fix-snapshots.yml`](examples/bug-fix-snapshots.yml) to `.github/workflows/`, and set `root`, `workflows` and `allowed-hosts`.
+3. If the app has a login, set `login.mode` to `credentials` (see Signing in) and save a read-only test account as the repository secrets `SNAPSHOT_USERNAME` and `SNAPSHOT_PASSWORD`. A sign-in saved with `login` stays on your computer and can't be used.
+4. Put both addresses in the pull request description:
+
+```
+Before: https://staging.example.com/
+After: https://pr-123.preview.example.com/
+```
+
+Without either line the job is skipped with a note; with only one it fails. Both addresses must be running when the job starts; editing the description runs it again. Differences don't fail the job, but an unfinished run does.
+
+Whoever writes the pull request chooses the addresses, and the test login is typed there, so list only hosts you control in `allowed-hosts`; avoid shared ones such as `*.vercel.app`. Pull requests from forks don't receive secrets. Anyone who can read the repository can download the artifact, so use demo data, especially if the repository is public.
+
 ## Signing in
 
 ### Saved session (default)

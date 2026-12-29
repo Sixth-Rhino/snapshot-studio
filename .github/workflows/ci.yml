@@ -48,3 +48,29 @@ jobs:
           path: tests/artifacts/
           if-no-files-found: ignore
           retention-days: 7
+
+  action:
+    name: Before and after action
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Serve a page before and after a fix
+        run: |
+          mkdir -p "$RUNNER_TEMP/before" "$RUNNER_TEMP/after" demo/workflows
+          echo '<!doctype html><title>Demo</title><h1>Total: NaN</h1>' > "$RUNNER_TEMP/before/index.html"
+          echo '<!doctype html><title>Demo</title><h1>Total: 42</h1>' > "$RUNNER_TEMP/after/index.html"
+          python3 -m http.server 8001 --bind 127.0.0.1 --directory "$RUNNER_TEMP/before" > /dev/null 2>&1 &
+          python3 -m http.server 8002 --bind 127.0.0.1 --directory "$RUNNER_TEMP/after" > /dev/null 2>&1 &
+          echo '{"applications":[{"id":"demo","name":"Demo","baseUrl":"http://127.0.0.1:8001/","login":{"mode":"none"}}]}' > demo/applications.json
+          echo '{"id":"home","name":"Home","applicationId":"demo","steps":[{"action":"capture","name":"home"}]}' > demo/workflows/home.json
+      - uses: ./
+        with:
+          root: demo
+          workflows: home
+          allowed-hosts: 127.0.0.1
+          before-url: http://127.0.0.1:8001/
+          after-url: http://127.0.0.1:8002/
+          retention-days: '1'
+      - name: Check that the fix shows up
+        run: grep -q '"status":[[:space:]]*"changed"' demo/captures/demo/home/compare/*/report.json

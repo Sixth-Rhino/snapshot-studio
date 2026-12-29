@@ -1,0 +1,32 @@
+# Copy to .github/workflows/ in your app's repository.
+name: Bug fix snapshots
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, labeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bug-fix-snapshots-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  snapshots:
+    # Bug fixes only: a "fix: …" or "fix(scope): …" title, or a "bug" label.
+    if: startsWith(github.event.pull_request.title, 'fix:') || startsWith(github.event.pull_request.title, 'fix(') || contains(github.event.pull_request.labels.*.name, 'bug')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Sixth-Rhino/snapshot-studio@main
+        with:
+          root: snapshots/my-app
+          workflows: client-tour
+          allowed-hosts: |
+            staging.example.com
+            *.preview.example.com
+        env:
+          # Only for apps with a login; the names match usernameEnv and passwordEnv in applications.json.
+          APP_USERNAME: ${{ secrets.SNAPSHOT_USERNAME }}
+          APP_PASSWORD: ${{ secrets.SNAPSHOT_PASSWORD }}
